@@ -221,3 +221,18 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# --- My Daymark ---
+/.next/
+/out/
+next-env.d.ts
+*.tsbuildinfo
+.env*
+!.env.example
+/backups/
+/node_modules/
+/.next-build/
+/.data/
+/dist/
+# The Python template above ignores every lib/ folder; the app's code lives in src/lib.
+!/src/lib/

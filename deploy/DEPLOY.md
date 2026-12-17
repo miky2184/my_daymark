@@ -1,0 +1,162 @@
+# Deploying My Daymark on the NUC
+
+Everything runs with Docker Compose on one host: no Kubernetes, no external services.
+PostgreSQL is never published on a host port, and the app listens on `127.0.0.1` by default,
+behind a TLS reverse proxy.
+
+> Nothing in this guide changes an existing PostgreSQL, proxy or firewall unless a step says so
+> explicitly. Those steps are marked **needs your OK**.
+
+## 0. Inventory (read-only)
+
+Copy `deploy/nuc-check.sh` to the NUC and run it. It only reads: OS, Docker, listening ports,
+existing PostgreSQL clusters and containers, reverse proxies, firewall, timezone.
+
+```bash
+bash nuc-check.sh > nuc-report.txt
+```
+
+Two decisions come out of the report:
+
+| Decision | Option A (recommended) | Option B |
+|---|---|---|
+| Database | **Dedicated container** `postgres:18-alpine` (profile `db`), its own volume, no published port. Leaves any existing PostgreSQL untouched. | A new role and database on the **existing PostgreSQL**. Smaller footprint, but needs changes to that install (**needs your OK**). |
+| HTTPS (required to install the PWA on a phone) | **Existing reverse proxy** on the NUC → `127.0.0.1:3100`. | **Bundled Caddy** (profile `proxy`) with `tls internal`, or a public domain with Let's Encrypt. Needs ports 80/443 free. |
+
+Tailscale (`tailscale serve`) is another simple way to get HTTPS on a home server without
+opening ports to the internet.
+
+## 1. Prerequisites
+
+- Docker Engine 24+ with the Compose plugin (v2.20+, for `depends_on.required`).
+- About 1 GB of disk for images, plus the database and backups (small: a few MB per year).
+
+## 2. Configure
+
+```bash
+git clone <your repository> daymark && cd daymark      # or copy the project folder
+cp .env.example .env && chmod 600 .env
+openssl rand -base64 32                                 # use as POSTGRES_PASSWORD
+```
+
+Edit `.env`:
+
+- **Option A**: keep `COMPOSE_PROFILES=db`; put the same password in `POSTGRES_PASSWORD` and in `DATABASE_URL`
+  (`postgres://daymark:<password>@db:5432/daymark`). URL-encode the password if it contains `/`, `+` or `=`,
+  or generate one with `openssl rand -hex 24`.
+- **Option B**: remove `db` from `COMPOSE_PROFILES`, set
+  `DATABASE_URL=postgres://daymark:<password>@host.docker.internal:5432/daymark`, then see §6.
+- `APP_PORT`: pick a port that the report shows as free (default 3100).
+- Behind HTTPS keep `COOKIE_SECURE=true`. Plain `http://` on the LAN only for a first test: `COOKIE_SECURE=false` and `APP_BIND=0.0.0.0`.
+
+## 3. Start
+
+```bash
+docker compose build
+docker compose up -d
+docker compose ps            # db healthy, migrate exited 0, app healthy, backup running
+```
+
+The `migrate` service applies the SQL migrations in `drizzle/` before `app` starts, on every `up`.
+
+Create your account (the password is asked for without echo):
+
+```bash
+docker compose run --rm -it app node scripts/create-user.mjs --email you@example.com --name "Your name" --locale it   # or en
+```
+
+Check the deployment (read-only HTTP checks, from a machine with the repository and Node):
+
+```bash
+npm run smoke -- http://127.0.0.1:3100
+```
+
+## 4. HTTPS
+
+**Existing proxy** (example for nginx; adapt to what the NUC runs, **needs your OK** before editing it):
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:3100;
+    proxy_set_header Host $http_host;              # keeps a non-standard port such as :4443
+    proxy_set_header X-Forwarded-Host $http_host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+}
+```
+
+The proxy must pass the browser's host **including the port** (`$http_host`, not `$host`): the sync API and Server Actions compare it with the browser's `Origin`, and a mismatch makes every save fail with 403.
+
+**Bundled Caddy**: set `COMPOSE_PROFILES=db,proxy` and `DAYMARK_DOMAIN` (for example `daymark.home.arpa`, resolvable
+on your LAN), then `docker compose up -d`. With `tls internal`, export Caddy's root certificate and install it on your
+phone once:
+
+```bash
+docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt ./daymark-root.crt
+```
+
+## 5. Backups and restore
+
+`backup` runs `pg_dump` every night at `BACKUP_HOUR` and keeps `BACKUP_KEEP_DAYS` days in `BACKUP_DIR` (`./backups`).
+
+```bash
+docker compose run --rm backup now          # backup on demand
+ls -lh backups/
+```
+
+Copy `backups/` to another disk or machine regularly: a backup on the same disk doesn't survive a disk failure.
+
+Restore (overwrites the current data):
+
+```bash
+docker compose stop app
+docker compose run --rm -v "$PWD/backups:/restore:ro" --entrypoint sh backup -c \
+  'pg_restore --clean --if-exists --no-owner --dbname="$DATABASE_URL" /restore/daymark-YYYYMMDD-HHMMSS.dump'
+docker compose start app
+```
+
+## 6. Option B: existing PostgreSQL (needs your OK)
+
+Run as the PostgreSQL superuser, after confirming the version from the report (PostgreSQL 14+):
+
+```sql
+CREATE ROLE daymark LOGIN PASSWORD '<password>';
+CREATE DATABASE daymark OWNER daymark;
+```
+
+The containers reach the host through `host.docker.internal` (the `docker0` address, usually `172.17.0.1`), connecting
+from the fixed subnet `DAYMARK_SUBNET` (default `172.29.84.0/24`). PostgreSQL must listen on the `docker0` address
+(`listen_addresses`), and `pg_hba.conf` needs one line, before any broader `host` rule:
+
+```
+host  daymark  daymark  172.29.84.0/24  scram-sha-256
+```
+
+then `sudo systemctl reload postgresql`. Use the cluster's real port in `DATABASE_URL` (`pg_lsclusters` shows it).
+Never expose the PostgreSQL port to the internet.
+
+## 7. Updates
+
+```bash
+git pull
+docker compose build
+docker compose up -d        # migrate runs first, then the new app replaces the old one
+```
+
+Open pages pick up the new version through the "A new version is ready · Reload" notice.
+
+## 8. Security checklist
+
+- [ ] No `ports:` on `db`; `docker compose ps` shows no `5432` mapping.
+- [ ] `APP_BIND=127.0.0.1` unless the NUC firewall restricts access to the LAN.
+- [ ] `.env` is `chmod 600` and not in git.
+- [ ] HTTPS in front of the app; `COOKIE_SECURE=true`.
+- [ ] Backups copied off the NUC.
+- [ ] `npm run smoke` passes after each update.
+
+## 9. Troubleshooting
+
+- `migrate` exits 1 → `docker compose logs migrate` (usually a wrong `DATABASE_URL` or password).
+- `app` unhealthy → `docker compose logs app`; `/api/health` returns 503 when the database is unreachable.
+- Signed out right after signing in → you're on plain `http://` with `COOKIE_SECURE=true`.
+- Login says "Too many attempts" → wait 15 minutes (per-account and per-IP limits).

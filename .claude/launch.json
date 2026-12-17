@@ -1,0 +1,35 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "web",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev",
+        "--",
+        "-p",
+        "3210"
+      ],
+      "port": 3210
+    },
+    {
+      "name": "web-prod",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "NEXT_DIST_DIR=.next-build npx next start -p 3211"
+      ],
+      "port": 3211
+    },
+    {
+      "name": "runner",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd /private/tmp/claude-502/s/405245538129/scratchpad/runner && PORT=3213 HOSTNAME=127.0.0.1 NODE_ENV=production COOKIE_SECURE=false DATABASE_URL=postgres://daymark@localhost:54329/daymark node server.js"
+      ],
+      "port": 3213
+    }
+  ]
+}

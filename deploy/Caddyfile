@@ -1,0 +1,15 @@
+# Optional TLS reverse proxy (compose profile "proxy"). Skip it if the NUC already runs nginx,
+# Traefik or another Caddy: point that proxy at 127.0.0.1:${APP_PORT} instead (see DEPLOY.md).
+#
+# Home network without a public domain: "tls internal" issues a certificate from Caddy's own CA.
+# Install that CA on your phone once (DEPLOY.md) so the app can be installed as a PWA.
+# Public domain: remove "tls internal" and Caddy obtains a Let's Encrypt certificate.
+{$DAYMARK_DOMAIN} {
+	tls internal
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+	reverse_proxy app:3000
+}

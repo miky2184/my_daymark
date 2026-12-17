@@ -1,0 +1,119 @@
+# My Daymark on a single host (Intel NUC). See deploy/DEPLOY.md.
+#
+#  - app:     Next.js server, published on ${APP_BIND}:${APP_PORT} (localhost by default,
+#             meant to sit behind a reverse proxy with TLS).
+#  - migrate: one-shot schema migration before the app starts.
+#  - db:      dedicated PostgreSQL 18 (profile "db"). No published port: reachable only by
+#             the containers on the private "internal" network. Leave the profile off to use
+#             an existing PostgreSQL instead (DATABASE_URL pointing at it).
+#  - backup:  nightly pg_dump with retention into ${BACKUP_DIR}.
+#  - caddy:   optional TLS reverse proxy (profile "proxy"); skip it if the host already has one.
+name: daymark
+
+x-app-env: &app-env
+  DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL in .env}
+  COOKIE_SECURE: ${COOKIE_SECURE:-true}
+  SESSION_TTL_DAYS: ${SESSION_TTL_DAYS:-30}
+  APP_TIMEZONE: ${APP_TIMEZONE:-Europe/Rome}
+
+services:
+  db:
+    image: postgres:18-alpine
+    profiles: ["db"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: daymark
+      POSTGRES_USER: daymark
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-} # required with the "db" profile; the image refuses to start without it
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    volumes:
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U daymark -d daymark"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [internal]
+    shm_size: 128mb
+
+  migrate:
+    image: my-daymark:${DAYMARK_TAG:-latest}
+    build: .
+    command: ["node", "scripts/migrate.mjs"]
+    environment: *app-env
+    depends_on:
+      db:
+        condition: service_healthy
+        required: false
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    networks: [internal, egress]
+    restart: "no"
+
+  app:
+    image: my-daymark:${DAYMARK_TAG:-latest}
+    build: .
+    restart: unless-stopped
+    environment: *app-env
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    ports:
+      - "${APP_BIND:-127.0.0.1}:${APP_PORT:-3100}:3000"
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    networks: [internal, egress]
+    read_only: true
+    tmpfs: ["/tmp"]
+    volumes:
+      - app-cache:/app/.next/cache
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+
+  backup:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/usr/local/bin/daymark-backup.sh"]
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL in .env}
+      BACKUP_HOUR: ${BACKUP_HOUR:-3}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+      TZ: ${APP_TIMEZONE:-Europe/Rome}
+    volumes:
+      - ./deploy/backup.sh:/usr/local/bin/daymark-backup.sh:ro
+      - ${BACKUP_DIR:-./backups}:/backups
+    depends_on:
+      db:
+        condition: service_healthy
+        required: false
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    networks: [internal, egress]
+
+  caddy:
+    image: caddy:2-alpine
+    profiles: ["proxy"]
+    restart: unless-stopped
+    environment:
+      DAYMARK_DOMAIN: ${DAYMARK_DOMAIN:-daymark.local}
+    ports:
+      - "${PROXY_HTTP_PORT:-80}:80"
+      - "${PROXY_HTTPS_PORT:-443}:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on: [app]
+    networks: [egress]
+
+networks:
+  internal:
+    internal: true # no route outside: the database never talks to the internet
+  egress:
+    # Fixed subnet, so an existing PostgreSQL on the host can allow exactly this range in pg_hba.conf.
+    ipam:
+      config:
+        - subnet: ${DAYMARK_SUBNET:-172.29.84.0/24}
+
+volumes:
+  db-data:
+  app-cache:
+  caddy-data:
+  caddy-config:
