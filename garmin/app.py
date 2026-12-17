@@ -8,7 +8,8 @@ Garmin session tokens (in GARMINTOKENS, a private volume).
 
   GET /health              -> {"ok": true, "loggedIn": bool}
   GET /daily?date=YYYY-MM-DD  (Authorization: Bearer $GARMIN_SYNC_TOKEN)
-                           -> {"date", "steps": int|null, "sleepSeconds": int|null}
+                           -> {"date", "steps": int|null, "sleepSeconds": int|null,
+                               "lastSync": ISO UTC of the watch's last upload | null}
 
 One-off interactive login (asks for the MFA code, if the account has one):
   docker compose run --rm garmin python app.py login
@@ -41,7 +42,9 @@ SYNC_TOKEN = os.environ.get("GARMIN_SYNC_TOKEN", "")
 TOKENS = os.environ.get("GARMINTOKENS", "/data")
 PORT = int(os.environ.get("PORT", "8000"))
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-CACHE_SECONDS = 60
+# Past days are cached briefly (several syncs in a row ask for them again); today never is:
+# the watch may upload a second after a sync, and the next tap must see it.
+PAST_CACHE_SECONDS = 600
 
 _lock = threading.Lock()
 _client: Garmin | None = None
@@ -68,7 +71,8 @@ def _get_client() -> Garmin:
 
 def _daily(date: str) -> dict:
     hit = _cache.get(date)
-    if hit and time.monotonic() - hit[0] < CACHE_SECONDS:
+    is_today = date >= time.strftime("%Y-%m-%d")
+    if hit and not is_today and time.monotonic() - hit[0] < PAST_CACHE_SECONDS:
         return hit[1]
     global _client
     for attempt in (1, 2):
@@ -84,10 +88,12 @@ def _daily(date: str) -> dict:
                 raise
     steps = summary.get("totalSteps")
     sleep_seconds = (sleep.get("dailySleepDTO") or {}).get("sleepTimeSeconds")
+    last_sync = summary.get("lastSyncTimestampGMT")
     data = {
         "date": date,
         "steps": int(steps) if isinstance(steps, (int, float)) else None,
         "sleepSeconds": int(sleep_seconds) if isinstance(sleep_seconds, (int, float)) and sleep_seconds > 0 else None,
+        "lastSync": f"{last_sync[:19]}Z" if isinstance(last_sync, str) and len(last_sync) >= 19 else None,
     }
     _cache[date] = (time.monotonic(), data)
     return data

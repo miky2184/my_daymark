@@ -193,20 +193,26 @@ export function AppStoreProvider({ initial, children }: { initial: AppData; chil
         router.push("/login");
         return;
       }
-      const data = (await res.json().catch(() => null)) as (SyncResponse & { updated: number; error?: string }) | null;
+      const data = (await res.json().catch(() => null)) as (SyncResponse & { updated: number; lastSync?: string | null; error?: string }) | null;
       if (!res.ok || !data) {
         const code = data?.error;
         showToast(code === "auth" ? t.tracking.garminAuth : code === "rate_limited" ? t.tracking.garminRateLimited : t.tracking.garminUnreachable, { tone: "error" });
         return;
       }
       applyServer(data);
-      showToast(data.updated ? t.tracking.garminSynced(data.updated) : t.tracking.garminUpToDate);
+      showToast(
+        data.updated
+          ? t.tracking.garminSynced(data.updated)
+          : data.lastSync
+            ? t.tracking.garminUpToDateAt(f.dateTime(data.lastSync, { hour: "2-digit", minute: "2-digit", ...(data.lastSync.slice(0, 10) < today ? { day: "numeric", month: "short" } : {}) }))
+            : t.tracking.garminUpToDate,
+      );
     } catch {
       showToast(t.tracking.garminUnreachable, { tone: "error" });
     } finally {
       setGarminBusy(false);
     }
-  }, [garminBusy, router, showToast, applyServer, t]);
+  }, [garminBusy, router, showToast, applyServer, t, f, today]);
 
   const flush = useCallback(async () => {
     if (inflight.current) return;

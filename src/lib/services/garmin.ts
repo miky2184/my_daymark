@@ -34,6 +34,8 @@ interface GarminDay {
   date: ISODate;
   steps: number | null;
   sleepSeconds: number | null;
+  /** When the watch last uploaded to Garmin Connect (ISO, UTC); null if unknown. */
+  lastSync?: string | null;
 }
 
 async function fetchDay(date: ISODate): Promise<GarminDay> {
@@ -65,7 +67,7 @@ function metricOf(h: Habit): "steps" | "sleep" | null {
   return null;
 }
 
-export async function syncGarmin(db: DB, user: { id: string; email: string; timezone: string; isDemo: boolean }, today: ISODate): Promise<SyncResult & { updated: number }> {
+export async function syncGarmin(db: DB, user: { id: string; email: string; timezone: string; isDemo: boolean }, today: ISODate): Promise<SyncResult & { updated: number; lastSync: string | null }> {
   if (!garminEnabledFor(user)) throw new GarminError("disabled");
   const dates = Array.from({ length: GARMIN_SYNC_DAYS }, (_, i) => addDays(today, -i));
   const habits = (await loadHabits(db, user.id)).filter((h) => h.status === "active");
@@ -76,7 +78,7 @@ export async function syncGarmin(db: DB, user: { id: string; email: string; time
       .map((h) => ({ habit: h, date, metric: metricOf(habitAt(h, date)) }))
       .filter((x): x is { habit: Habit; date: ISODate; metric: "steps" | "sleep" } => x.metric !== null),
   );
-  if (!targets.length) return { accepted: [], rejected: [], days: [], books: [], updated: 0 };
+  if (!targets.length) return { accepted: [], rejected: [], days: [], books: [], updated: 0, lastSync: null };
 
   // Sequential on purpose: gentle on Garmin, and the bridge serialises calls anyway.
   const garmin = new Map<ISODate, GarminDay>();
@@ -98,8 +100,10 @@ export async function syncGarmin(db: DB, user: { id: string; email: string; time
     if (valueOf.get(`${habit.id}|${date}`) === value) continue;
     entries.push({ id: uuidv7(), habitId: habit.id, localDate: date, occurredAt: now, kind: "set", value });
   }
-  if (!entries.length) return { accepted: [], rejected: [], days: [], books: [], updated: 0 };
+  // Shown when nothing changed: "the watch last uploaded at 10:53" explains a stale count.
+  const lastSync = [...garmin.values()].map((d) => d.lastSync ?? "").sort().at(-1) || null;
+  if (!entries.length) return { accepted: [], rejected: [], days: [], books: [], updated: 0, lastSync };
 
   const result = await recordEntries(db, user, entries, { today, source: "garmin" });
-  return { ...result, updated: result.accepted.length };
+  return { ...result, updated: result.accepted.length, lastSync };
 }
