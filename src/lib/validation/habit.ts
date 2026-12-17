@@ -3,7 +3,7 @@ import { getMessages, type Messages } from "@/lib/i18n/messages";
 
 const color = z.enum(["lime", "lagoon", "amber", "ember", "rose", "royal", "indigo", "violet"]);
 const type = z.enum(["boolean", "quantity", "counter", "duration", "checklist", "avoidance", "frequency"]);
-const visual = z.enum(["water_bottle", "book", "steps_ring", "tooth_slots", "skin_ritual", "plate", "shield_streak", "breath_orb", "week_dots", "ring"]);
+const visual = z.enum(["water_bottle", "book", "steps_ring", "tooth_slots", "skin_ritual", "plate", "shield_streak", "breath_orb", "week_dots", "moon_sleep", "no_sweets", "no_snacks", "ring"]);
 
 /**
  * Habit form schema with messages in the given language (server and client alike).

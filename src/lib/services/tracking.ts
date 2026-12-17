@@ -153,7 +153,8 @@ export async function recordEntries(
       const h = byId.get(e.habitId)!;
       if (!h.linkedBookId || habitAt(h, e.localDate).visual !== "book") continue;
       const [b] = await tx.select().from(books).where(and(eq(books.id, h.linkedBookId), eq(books.userId, user.id)));
-      if (!b || (b.status !== "reading" && b.status !== "completed")) continue;
+      // "To read" starts on the first logged pages; an abandoned book stays where it was.
+      if (!b || b.status === "abandoned") continue;
       const delta = Math.round(Number(e.value ?? 0));
       const total = b.totalPages ?? Number.MAX_SAFE_INTEGER;
       const next = Math.min(total, Math.max(0, b.currentPage + delta));

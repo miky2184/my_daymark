@@ -60,7 +60,10 @@ export const HABIT_TEMPLATES: HabitTemplate[] = [
   { key: "stretch", category: "fitness", type: "counter", visual: "ring", target: 2, unit: "sessions", icon: "Activity", color: "ember", quickAdds: [1] },
   { key: "no-alcohol", category: "lifestyle", type: "avoidance", visual: "shield_streak", target: 1, unit: "", icon: "ShieldCheck", color: "royal" },
   { key: "no-smoking", category: "health", type: "avoidance", visual: "shield_streak", target: 1, unit: "", icon: "ShieldCheck", color: "indigo" },
+  { key: "no-sweets", category: "nutrition", type: "avoidance", visual: "no_sweets", target: 1, unit: "", icon: "Candy", color: "rose" },
+  { key: "no-snacks", category: "nutrition", type: "avoidance", visual: "no_snacks", target: 1, unit: "", icon: "Popcorn", color: "amber" },
   { key: "no-junk", category: "nutrition", type: "avoidance", visual: "shield_streak", target: 1, unit: "", icon: "ShieldCheck", color: "lagoon" },
+  { key: "sleep", category: "health", type: "quantity", visual: "moon_sleep", target: 8, unit: "hours", icon: "Moon", color: "indigo", quickAdds: [6, 7, 7.5, 8] },
   { key: "meditate", category: "mind", type: "duration", visual: "breath_orb", target: 10, unit: "min", icon: "Wind", color: "violet", quickAdds: [5, 10] },
   { key: "workout", category: "fitness", type: "duration", visual: "ring", target: 45, unit: "min", icon: "Dumbbell", color: "ember", quickAdds: [15, 30] },
   { key: "run", category: "fitness", type: "frequency", visual: "week_dots", target: 3, unit: "runs", icon: "Activity", color: "ember", period: "week" },
@@ -70,18 +73,18 @@ export const HABIT_TEMPLATES: HabitTemplate[] = [
 /** Visuals compatible with each scoring type (ADR-004). */
 export const VISUALS_BY_TYPE: Record<HabitType, HabitVisual[]> = {
   boolean: ["plate", "ring"],
-  quantity: ["ring", "water_bottle", "book", "steps_ring"],
+  quantity: ["ring", "water_bottle", "book", "steps_ring", "moon_sleep"],
   counter: ["ring", "tooth_slots"],
   duration: ["breath_orb", "ring"],
   checklist: ["skin_ritual"],
-  avoidance: ["shield_streak"],
+  avoidance: ["shield_streak", "no_sweets", "no_snacks"],
   frequency: ["week_dots"],
 };
 
 /** Display order of the scoring types; labels are `t.habitTypes[type]`. */
 export const HABIT_TYPES: HabitType[] = ["boolean", "quantity", "counter", "duration", "checklist", "avoidance", "frequency"];
 
-export const ICON_CHOICES = ["Droplet", "BookOpen", "Footprints", "Sparkles", "Salad", "ShieldCheck", "Wind", "Activity", "Dumbbell", "HeartPulse", "Leaf", "Zap"];
+export const ICON_CHOICES = ["Droplet", "BookOpen", "Footprints", "Sparkles", "Salad", "ShieldCheck", "Wind", "Activity", "Dumbbell", "HeartPulse", "Leaf", "Zap", "Moon", "Candy", "Popcorn"];
 
 /** Template text in the viewer's language: what the picker shows and what prefills the form. */
 export function localizeTemplate(tpl: HabitTemplate, t: Messages): { name: string; description: string; unit: string; slots?: Slot[] } {

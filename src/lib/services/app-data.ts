@@ -28,10 +28,12 @@ export async function loadAppData(db: DB, user: PublicUser, today: ISODate, now 
   const [habitList, categoryList] = await Promise.all([loadHabits(db, user.id), listCategories(db, user.id)]);
   const logs = await loadLogs(db, user, habitList, today);
   const linked = habitList.map((h) => h.linkedBookId).filter((x): x is string => !!x);
+  const linkable = inArray(books.status, ["reading", "to_read"]);
   const bookRows = await db
     .select()
     .from(books)
-    .where(and(eq(books.userId, user.id), linked.length ? or(eq(books.status, "reading"), inArray(books.id, linked)) : eq(books.status, "reading")));
+    // Books a Reading habit can link to: being read or up next (plus whatever is already linked).
+    .where(and(eq(books.userId, user.id), linked.length ? or(linkable, inArray(books.id, linked)) : linkable));
   // Catch up silently on anything reached since the last visit (e.g. a book finished in the library).
   await syncAchievements(db, user, today, { habits: habitList, logs });
   const [earned, booksCompleted] = await Promise.all([loadEarned(db, user.id), countCompletedBooks(db, user.id)]);

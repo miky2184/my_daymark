@@ -123,7 +123,13 @@ export function HabitForm({ habit }: { habit?: Habit }) {
     return { id: "preview", status: "active", ...p, description: p.description, categoryId: p.categoryId ?? "", slots: p.slots, quickAdds: p.quickAdds, weekdays: p.weekdays } as Habit;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- payload derives from values only
   }, [values]);
-  const previewLog: DayLog = { value: Math.round(preview.target * 0.6), done: (preview.slots ?? []).slice(0, Math.ceil((preview.slots?.length ?? 0) / 2)).map((s) => s.key), events: [] };
+  const previewLog: DayLog = {
+    value: Math.round(preview.target * 0.6),
+    done: (preview.slots ?? []).slice(0, Math.ceil((preview.slots?.length ?? 0) / 2)).map((s) => s.key),
+    events: [],
+    // Avoidance habits look their best on a kept day (struck-through item, streak badge).
+    state: preview.type === "avoidance" ? "kept" : undefined,
+  };
   const needsTarget = !["boolean", "avoidance", "checklist"].includes(values.type) && !(values.type === "counter" && values.slots.length);
 
   return (
@@ -200,7 +206,7 @@ export function HabitForm({ habit }: { habit?: Habit }) {
           {needsTarget && (
             <div className="mt-4 grid gap-4 sm:grid-cols-3">
               <Field label={values.type === "frequency" ? t.habitForm.timesPerWeek : t.habitForm.dailyTarget} error={err("target")}>
-                <input className={input} type="number" min={1} inputMode="decimal" value={values.target} onChange={(e) => set("target", Number(e.target.value))} />
+                <input className={input} type="number" min={0.5} step="any" inputMode="decimal" value={values.target} onChange={(e) => set("target", Number(e.target.value))} />
               </Field>
               {values.type !== "frequency" && (
                 <Field label={t.habitForm.unit} error={err("unit")}>
@@ -232,11 +238,16 @@ export function HabitForm({ habit }: { habit?: Habit }) {
             <Field label={t.habitForm.linkedBook} hint={t.habitForm.linkedBookHint} className="mt-4">
               <select className={input} value={values.linkedBookId ?? ""} onChange={(e) => set("linkedBookId", e.target.value || null)}>
                 <option value="">{t.habitForm.noBook}</option>
-                {state.books.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.title} — {b.author}
-                  </option>
-                ))}
+                {[...state.books]
+                  .filter((b) => b.status === "reading" || b.status === "to_read" || b.id === values.linkedBookId)
+                  .sort((a, b) => Number(a.status !== "reading") - Number(b.status !== "reading"))
+                  .map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.title}
+                      {b.author ? ` — ${b.author}` : ""}
+                      {b.status !== "reading" ? ` · ${t.library.status[b.status]}` : ""}
+                    </option>
+                  ))}
               </select>
             </Field>
           )}

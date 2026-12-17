@@ -3,6 +3,7 @@
 import { useId } from "react";
 import { useI18n } from "@/lib/i18n/client";
 import { clamp } from "@/lib/utils";
+import { tones } from "./color";
 
 const FILL_TOP = 50;
 const FILL_BOTTOM = 206;
@@ -15,7 +16,8 @@ const WAVE = (() => {
 })();
 
 /** A bottle that fills as water is logged. Pure SVG + CSS motion. */
-export function WaterBottle({ ratio, className }: { ratio: number; className?: string }) {
+export function WaterBottle({ ratio, color, className }: { ratio: number; color: string; className?: string }) {
+  const c = tones(color);
   const id = useId().replace(/:/g, "");
   const { t } = useI18n();
   const r = clamp(ratio);
@@ -28,26 +30,26 @@ export function WaterBottle({ ratio, className }: { ratio: number; className?: s
           <path d={BOTTLE} />
         </clipPath>
         <linearGradient id={`${id}-water`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#3fd2ea" />
-          <stop offset="55%" stopColor="var(--color-lagoon)" />
-          <stop offset="100%" stopColor="var(--color-royal)" />
+          <stop offset="0%" stopColor={c.light} />
+          <stop offset="55%" stopColor={c.base} />
+          <stop offset="100%" stopColor={c.dark} />
         </linearGradient>
         <linearGradient id={`${id}-glass`} x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0%" stopColor="var(--color-lagoon)" stopOpacity="0.10" />
-          <stop offset="100%" stopColor="var(--color-lagoon)" stopOpacity="0.03" />
+          <stop offset="0%" stopColor={c.base} stopOpacity="0.10" />
+          <stop offset="100%" stopColor={c.base} stopOpacity="0.03" />
         </linearGradient>
       </defs>
 
       {/* cap */}
-      <rect x="43" y="3" width="34" height="15" rx="5" fill="var(--color-royal)" />
-      <rect x="43" y="13" width="34" height="5" fill="#1d4fc0" opacity="0.6" />
+      <rect x="43" y="3" width="34" height="15" rx="5" fill={c.dark} />
+      <rect x="43" y="13" width="34" height="5" fill={c.deep} opacity="0.6" />
 
       <path d={BOTTLE} fill={`url(#${id}-glass)`} />
 
       <g clipPath={`url(#${id}-clip)`}>
         <g style={{ transform: `translateY(${y}px)`, transition: "transform 1s var(--ease-out-soft)" }}>
           <g className="animate-wave-slow" opacity="0.45">
-            <path d={WAVE} fill="var(--color-lagoon)" transform="translate(-20 -3)" />
+            <path d={WAVE} fill={c.base} transform="translate(-20 -3)" />
           </g>
           <g className="animate-wave">
             <path d={WAVE} fill={`url(#${id}-water)`} />

@@ -4,12 +4,12 @@ import { useI18n } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils";
 
 /** A plate that gets "served" when today's eating goal is kept. */
-export function Plate({ done, className }: { done: boolean; className?: string }) {
+export function Plate({ done, color, className }: { done: boolean; color: string; className?: string }) {
   const { t } = useI18n();
   return (
     <svg viewBox="0 0 120 120" className={className} role="img" aria-label={done ? t.habits.visuals.plateDone : t.habits.visuals.plateNotYet}>
       <circle cx="60" cy="62" r="50" fill="var(--surface-2)" />
-      <circle cx="60" cy="62" r="50" fill="none" stroke="currentColor" strokeOpacity="0.12" strokeWidth="1.5" />
+      <circle cx="60" cy="62" r="50" fill="none" stroke={done ? color : "currentColor"} strokeOpacity={done ? 0.55 : 0.12} strokeWidth={done ? 2.5 : 1.5} style={{ transition: "stroke 400ms ease" }} />
       <circle cx="60" cy="62" r="36" fill="var(--surface)" stroke="currentColor" strokeOpacity={done ? 0.08 : 0.18} strokeWidth="1.5" strokeDasharray={done ? undefined : "4 5"} />
       <g className={cn("origin-center transition-all duration-500", done ? "scale-100 opacity-100" : "scale-75 opacity-0")} style={{ transformBox: "fill-box" }}>
         {/* leaf */}

@@ -36,6 +36,9 @@ export type HabitVisual =
   | "shield_streak"
   | "breath_orb"
   | "week_dots"
+  | "moon_sleep"
+  | "no_sweets"
+  | "no_snacks"
   | "ring";
 
 export type HabitStatus = "active" | "paused" | "archived";

@@ -1,8 +1,11 @@
 "use client";
 
 import { Check, Footprints, Minus, Moon, Plus, Sun, Sunrise } from "lucide-react";
+import { Candy, ChipsBag } from "@/components/habits/visuals/abstain";
 import { BookOpen } from "@/components/habits/visuals/book-open";
 import { BreathOrb } from "@/components/habits/visuals/breath-orb";
+import { tones } from "@/components/habits/visuals/color";
+import { MoonSleep } from "@/components/habits/visuals/moon-sleep";
 import { Plate } from "@/components/habits/visuals/plate";
 import { Shield } from "@/components/habits/visuals/shield";
 import { TickRing } from "@/components/habits/visuals/tick-ring";
@@ -32,7 +35,11 @@ export function HabitBody(props: HabitCardProps) {
     case "plate":
       return <PlateBody {...props} />;
     case "shield_streak":
-      return <ShieldBody {...props} />;
+    case "no_sweets":
+    case "no_snacks":
+      return <AbstainBody {...props} />;
+    case "moon_sleep":
+      return <SleepBody {...props} />;
     case "breath_orb":
       return <BreathBody {...props} />;
     case "week_dots":
@@ -156,11 +163,11 @@ function WaterBody({ habit, log, ratio, date }: HabitCardProps) {
   return (
     <div className="flex flex-1 flex-col gap-4">
       <div className="flex flex-1 items-center gap-5">
-        <WaterBottle ratio={ratio} className="h-36 w-auto shrink-0 text-text sm:h-40" />
+        <WaterBottle ratio={ratio} color={color} className="h-36 w-auto shrink-0 text-text sm:h-40" />
         <div className="flex min-w-0 flex-1 flex-col gap-3">
           <Metric value={log.value} target={habit.target} unit={habit.unit} ratio={ratio} />
           <div className="h-1.5 overflow-hidden rounded-full bg-track">
-            <div className="h-full rounded-full transition-all duration-700" style={{ width: `${Math.min(100, ratio * 100)}%`, background: `linear-gradient(90deg, ${color}, var(--color-royal))` }} />
+            <div className="h-full rounded-full transition-all duration-700" style={{ width: `${Math.min(100, ratio * 100)}%`, background: `linear-gradient(90deg, ${color}, ${tones(color).dark})` }} />
           </div>
           <p className="text-xs text-muted">{Math.round(ratio * 100)}% · {t.tracking.entriesToday(log.events.length)}</p>
         </div>
@@ -186,7 +193,7 @@ function ReadingBody({ habit, log, ratio, date }: HabitCardProps) {
   return (
     <div className="flex flex-1 flex-col gap-4">
       <div className="flex items-center gap-4">
-        <BookOpen ratio={ratio} bookRatio={bookRatio} className="h-28 w-auto shrink-0 text-text" />
+        <BookOpen ratio={ratio} bookRatio={bookRatio} color={color} className="h-28 w-auto shrink-0 text-text" />
         <Metric value={log.value} target={habit.target} unit={habit.unit} ratio={ratio} />
       </div>
       {book && (
@@ -227,7 +234,7 @@ function StepsBody({ habit, log, ratio, date }: HabitCardProps) {
   const color = BRAND_HEX[habit.color];
   return (
     <div className="flex flex-1 items-center gap-5">
-      <TickRing ratio={ratio} stops={["#FEB702", "#FF7F2D", "#FF3A6C"]} size={136} className="shrink-0">
+      <TickRing ratio={ratio} stops={[tones(color).light, color, tones(color).dark]} size={136} className="shrink-0">
         <div>
           <Footprints size={18} className="mx-auto mb-1" style={{ color }} />
           <p className="font-display text-2xl font-semibold leading-none tabular-nums">{f.number(log.value)}</p>
@@ -253,7 +260,7 @@ function TeethBody({ habit, log, ratio, date }: HabitCardProps) {
   const color = BRAND_HEX[habit.color];
   return (
     <div className="flex flex-1 items-center gap-5">
-      <Tooth ratio={ratio} className="h-24 w-24 shrink-0 text-text" />
+      <Tooth ratio={ratio} color={color} className="h-24 w-24 shrink-0 text-text" />
       <div className="grid flex-1 grid-cols-3 gap-2">
         {habit.slots?.map((s) => {
           const on = log.done.includes(s.key);
@@ -348,7 +355,7 @@ function PlateBody({ habit, log, date }: HabitCardProps) {
   const done = log.value >= 1;
   return (
     <div className="flex flex-1 items-center gap-5">
-      <Plate done={done} className="h-28 w-28 shrink-0 text-text" />
+      <Plate done={done} color={color} className="h-28 w-28 shrink-0 text-text" />
       <div className="flex flex-1 flex-col gap-3">
         <p className="text-sm text-muted">{done ? t.tracking.plateDone : t.tracking.plateAsk}</p>
         <button
@@ -369,19 +376,29 @@ function PlateBody({ habit, log, date }: HabitCardProps) {
   );
 }
 
-function ShieldBody({ habit, log, date }: HabitCardProps) {
+function AbstainBody({ habit, log, date }: HabitCardProps) {
   const { actions, state, today } = useAppStore();
   const { t, f } = useI18n();
   const streak = habitStreak(habit, state.logs, today);
   const kept = log.state === "kept";
   const violated = log.state === "violated";
+  const color = BRAND_HEX[habit.color];
+  const visual = { state: log.state, days: streak.current, color, className: "h-28 w-auto shrink-0" };
   const last14 = Array.from({ length: 14 }, (_, i) => addDays(date, i - 13));
   return (
     <div className="flex flex-1 flex-col gap-4">
       <div className="flex items-center gap-4">
-        <Shield kept={kept} days={streak.current} className="h-28 w-auto shrink-0" />
+        {habit.visual === "no_sweets" ? (
+          <Candy {...visual} />
+        ) : habit.visual === "no_snacks" ? (
+          <ChipsBag {...visual} />
+        ) : (
+          <Shield kept={kept} days={streak.current} color={color} className={visual.className} />
+        )}
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium">{violated ? t.tracking.shieldViolated : kept ? t.tracking.shieldKept : t.tracking.shieldAsk}</p>
+          <p className="text-sm font-medium">
+            {violated ? t.tracking.shieldViolated : kept ? (habit.visual === "shield_streak" ? t.tracking.shieldKept : t.tracking.abstainKept) : t.tracking.shieldAsk}
+          </p>
           <p className="mt-1 text-xs text-muted">{t.tracking.bestStreak(t.common.days(streak.best))}</p>
           <div className="mt-3 flex gap-[3px]" aria-label={t.tracking.last14}>
             {last14.map((d) => {
@@ -391,7 +408,7 @@ function ShieldBody({ habit, log, date }: HabitCardProps) {
                   key={d}
                   title={`${f.date.dayMonthShort(d)}: ${st === "kept" ? t.tracking.stateKept : st === "violated" ? t.tracking.stateViolated : t.tracking.stateNone}`}
                   className="h-4 flex-1 rounded-[4px]"
-                  style={{ background: st === "kept" ? "var(--color-royal)" : st === "violated" ? "var(--color-rose)" : "var(--track)", opacity: st === "kept" ? 0.85 : 1 }}
+                  style={{ background: st === "kept" ? color : st === "violated" ? "var(--color-rose)" : "var(--track)", opacity: st === "kept" ? 0.85 : 1 }}
                 />
               );
             })}
@@ -402,7 +419,8 @@ function ShieldBody({ habit, log, date }: HabitCardProps) {
         <button
           type="button"
           onClick={() => actions.setAvoidance(habit.id, kept ? undefined : "kept", date)}
-          className={cn("flex h-10 flex-1 items-center justify-center gap-1.5 rounded-full text-sm font-semibold transition active:scale-[0.97]", kept ? "bg-royal text-white" : "bg-royal/10 text-royal")}
+          className="flex h-10 flex-1 items-center justify-center gap-1.5 rounded-full text-sm font-semibold transition active:scale-[0.97]"
+          style={kept ? { background: color, color: "white", boxShadow: `0 10px 20px -12px ${color}` } : { background: `${color}1a`, color: tones(color).dark }}
         >
           <Check size={15} strokeWidth={3} /> {kept ? t.tracking.kept : t.tracking.iKeptIt}
         </button>
@@ -418,13 +436,79 @@ function ShieldBody({ habit, log, date }: HabitCardProps) {
   );
 }
 
+/** Sleep: set last night's hours (quick picks or half-hour steps); the moon waxes towards the goal. */
+function SleepBody({ habit, log, ratio, date }: HabitCardProps) {
+  const { actions } = useAppStore();
+  const { t, f } = useI18n();
+  const color = BRAND_HEX[habit.color];
+  const hours = log.value;
+  const picks = habit.quickAdds?.length ? habit.quickAdds : [6, 7, 7.5, 8];
+  const step = (delta: number) => actions.setValue(habit.id, Math.max(0, Math.min(24, hours + delta)), date);
+  return (
+    <div className="flex flex-1 flex-col gap-4">
+      <div className="flex flex-1 items-center gap-5">
+        <MoonSleep ratio={ratio} color={color} className="h-32 w-32 shrink-0 text-text" />
+        <div className="min-w-0 flex-1">
+          <p className="text-xs font-medium uppercase tracking-[0.12em] text-subtle">{t.tracking.lastNight}</p>
+          <p className="mt-1 font-display text-[28px] font-semibold leading-none tracking-tight tabular-nums">
+            {f.number(hours)}
+            <span className="ml-1 text-sm font-medium text-subtle">
+              / {f.number(habit.target)} {habit.unit}
+            </span>
+          </p>
+          <p className="mt-1.5 text-xs text-muted">
+            {hours === 0 ? t.tracking.sleepAsk : ratio >= 1 ? t.tracking.sleepDone : t.tracking.sleepShort(f.number(habit.target - hours))}
+          </p>
+          <div className="mt-3 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => step(-0.5)}
+              disabled={hours <= 0}
+              aria-label={t.tracking.halfHourLess}
+              className="grid h-9 w-9 place-items-center rounded-full border border-line-strong text-muted transition active:scale-95 hover:text-text disabled:opacity-40"
+            >
+              <Minus size={15} />
+            </button>
+            <button
+              type="button"
+              onClick={() => step(0.5)}
+              disabled={hours >= 24}
+              aria-label={t.tracking.halfHourMore}
+              className="grid h-9 w-9 place-items-center rounded-full border border-line-strong text-muted transition active:scale-95 hover:text-text disabled:opacity-40"
+            >
+              <Plus size={15} />
+            </button>
+          </div>
+        </div>
+      </div>
+      <div className="flex gap-2 [&>button]:flex-1">
+        {picks.map((h) => {
+          const on = hours === h;
+          return (
+            <button
+              key={h}
+              type="button"
+              aria-pressed={on}
+              onClick={() => actions.setValue(habit.id, h, date)}
+              className="h-10 rounded-full text-sm font-semibold tabular-nums transition active:scale-[0.97]"
+              style={on ? { background: color, color: "white", boxShadow: `0 10px 20px -12px ${color}` } : { background: `${color}14`, color: tones(color).dark }}
+            >
+              {f.number(h)} {t.tracking.hoursShort}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 function BreathBody({ habit, log, ratio, date }: HabitCardProps) {
   const { actions } = useAppStore();
   const { t, f } = useI18n();
   const color = BRAND_HEX[habit.color];
   return (
     <div className="flex flex-1 items-center gap-5">
-      <BreathOrb ratio={ratio} size={132}>
+      <BreathOrb ratio={ratio} color={color} size={132}>
         <div>
           <p className="font-display text-[26px] font-semibold leading-none tabular-nums">{f.number(log.value)}</p>
           <p className="mt-1 text-[11px] text-muted">{t.tracking.minOf(f.number(habit.target))}</p>

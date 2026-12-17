@@ -57,6 +57,8 @@ interface StoreValue {
   sync: { status: SyncStatus; pending: number };
   actions: {
     addValue: (habitId: string, amount: number, date?: ISODate) => void;
+    /** Replaces the day's value (e.g. hours slept last night) instead of adding to it. */
+    setValue: (habitId: string, value: number, date?: ISODate) => void;
     toggleSlot: (habitId: string, key: string, date?: ISODate) => void;
     setCheck: (habitId: string, on: boolean, date?: ISODate) => void;
     setAvoidance: (habitId: string, state: "kept" | "violated" | undefined, date?: ISODate) => void;
@@ -334,6 +336,11 @@ export function AppStoreProvider({ initial, children }: { initial: AppData; chil
         enqueue(make(habitId, day(date), "add", { value: amount }), {
           toast: `${name(habitId)}: ${amount > 0 ? "+" : ""}${f.number(amount)} ${unit}`.trim(),
         });
+      },
+      setValue: (habitId, value, date) => {
+        const h = habitsById.get(habitId);
+        const unit = h ? habitAt(h, day(date)).unit : "";
+        enqueue(make(habitId, day(date), "set", { value }), { toast: `${name(habitId)}: ${f.number(value)} ${unit}`.trim() });
       },
       toggleSlot: (habitId, key, date) => {
         const on = !(logsRef.current[day(date)]?.[habitId]?.done ?? []).includes(key);
