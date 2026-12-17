@@ -17,6 +17,8 @@ const schema = z.object({
   /** Contact for push services: the app's https URL or a mailto: address. */
   VAPID_SUBJECT: z.string().default("mailto:daymark@localhost"),
   GARMIN_SERVICE_URL: z.string().url().default("http://garmin:8000"),
+  /** Background Garmin sync every N minutes (at least 15); 0 turns it off. */
+  GARMIN_AUTO_SYNC_MINUTES: z.coerce.number().int().min(0).max(720).default(30),
 });
 
 let cached: z.infer<typeof schema> | null = null;

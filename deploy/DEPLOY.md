@@ -197,6 +197,14 @@ Garmin and may stop working when Garmin changes its login.
 4. Check: `docker compose logs --tail 20 garmin`. A "login failed" line means wrong
    credentials, MFA needed (step 3) or Garmin blocking logins for a while.
 
+The app also syncs on its own: every `GARMIN_AUTO_SYNC_MINUTES` (default 30, minimum 15;
+`0` leaves only the button), skipping 01:00–06:00 local time, and right before a steps or
+sleep reminder, so the reminder sees fresh data. Failures back off (up to 2 hours; a login or
+rate-limit error waits at least an hour), and `docker compose logs app | grep garmin` shows
+each automatic sync that changed something. An open app reloads its data when it comes back
+to the foreground after 5 minutes. The data is still only as fresh as the watch's last
+upload to Garmin Connect.
+
 The service publishes no port; only the app calls it, with `GARMIN_SYNC_TOKEN`.
 Turn it off by removing `garmin` from `COMPOSE_PROFILES` and running
 `docker compose up -d --remove-orphans`.

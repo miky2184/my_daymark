@@ -71,6 +71,9 @@ interface StoreValue {
 
 const StoreContext = createContext<StoreValue | null>(null);
 
+/** Server data older than this is reloaded when the app comes back to the foreground. */
+const STALE_MS = 5 * 60_000;
+
 function deviceId() {
   let id = localStorage.getItem("daymark-device");
   if (!id) {
@@ -117,6 +120,10 @@ export function AppStoreProvider({ initial, children }: { initial: AppData; chil
   // after an edit) or the IndexedDB snapshot when the page itself came from the offline cache.
   const [source, setSource] = useState<AppData>(initial);
   const [serverAsOf, setServerAsOf] = useState(initial.generatedAt);
+  const serverAsOfRef = useRef(serverAsOf);
+  useLayoutEffect(() => {
+    serverAsOfRef.current = serverAsOf;
+  }, [serverAsOf]);
   const [lastInitial, setLastInitial] = useState(initial);
   if (lastInitial !== initial) {
     setLastInitial(initial);
@@ -265,7 +272,12 @@ export function AppStoreProvider({ initial, children }: { initial: AppData; chil
       retry.current = 0;
       void flushRef.current();
     };
-    const visible = () => document.visibilityState === "visible" && online();
+    const visible = () => {
+      if (document.visibilityState !== "visible") return;
+      online();
+      // Back after a while: reload server data (background Garmin sync, Shortcuts, other devices).
+      if (navigator.onLine && !pendingRef.current.length && Date.now() - Date.parse(serverAsOfRef.current) > STALE_MS) router.refresh();
+    };
     window.addEventListener("online", online);
     document.addEventListener("visibilitychange", visible);
     const check = () => {

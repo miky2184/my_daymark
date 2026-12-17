@@ -27,6 +27,8 @@ x-garmin-app-env: &garmin-app-env
   GARMIN_SYNC_TOKEN: ${GARMIN_SYNC_TOKEN:-}
   GARMIN_DAYMARK_EMAIL: ${GARMIN_DAYMARK_EMAIL:-}
   GARMIN_SERVICE_URL: ${GARMIN_SERVICE_URL:-http://garmin:8000}
+  # Background sync every N minutes (skipped 01:00-06:00 local); 0 turns it off.
+  GARMIN_AUTO_SYNC_MINUTES: ${GARMIN_AUTO_SYNC_MINUTES:-30}
 
 services:
   db:

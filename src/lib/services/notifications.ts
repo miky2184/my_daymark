@@ -4,6 +4,7 @@
  *  - a habit's reminders (fixed times or every N hours), only while it is behind (domain/reminders.ts);
  *  - the evening nudge listing what is still open;
  *  - "your summary is ready" on Monday (week) and on the 1st (month), at 09:00.
+ * Before a steps or sleep reminder it syncs Garmin (if set up), so the reminder sees fresh data.
  * notification_log makes each of them fire at most once per day, even across restarts.
  */
 import { and, eq, isNotNull, isNull } from "drizzle-orm";
@@ -11,7 +12,7 @@ import { reminderMinutes, reminderNeed, toMinutes, type ReminderNeed } from "@/l
 import webpush from "web-push";
 import { periodStats } from "@/lib/domain/analytics";
 import { minutesIntoDay, todayIn, type ISODate } from "@/lib/domain/dates";
-import { isScheduled, logFor, scoreSeries, summarizeDay } from "@/lib/domain/scoring";
+import { habitAt, isScheduled, logFor, scoreSeries, summarizeDay } from "@/lib/domain/scoring";
 import { previousPeriod } from "@/lib/domain/summary";
 import type { Habit } from "@/lib/domain/types";
 import { habits as habitsTable, notificationLog, pushSubscriptions, users, userSettings } from "@/lib/db/schema";
@@ -20,6 +21,7 @@ import { env } from "@/lib/env";
 import { normalizeLocale } from "@/lib/i18n/config";
 import { getFormat } from "@/lib/i18n/format";
 import { getMessages } from "@/lib/i18n/messages";
+import { metricOf, syncGarminIfStale } from "./garmin";
 import { loadHabits } from "./habits";
 import { uuidv7 } from "./ids";
 import { loadLogs } from "./tracking";
@@ -96,7 +98,7 @@ const inWindow = (now: number, at: number) => now >= at && now < at + WINDOW_MIN
 export async function runReminders(db: DB, now = new Date()) {
   if (!pushEnabled()) return;
   const people = await db
-    .selectDistinct({ id: users.id, timezone: users.timezone, locale: userSettings.locale, evening: userSettings.eveningReminder, summaryPush: userSettings.summaryPush })
+    .selectDistinct({ id: users.id, email: users.email, isDemo: users.isDemo, timezone: users.timezone, locale: userSettings.locale, evening: userSettings.eveningReminder, summaryPush: userSettings.summaryPush })
     .from(pushSubscriptions)
     .innerJoin(users, eq(users.id, pushSubscriptions.userId))
     .leftJoin(userSettings, eq(userSettings.userId, users.id));
@@ -110,7 +112,7 @@ export async function runReminders(db: DB, now = new Date()) {
   }
 }
 
-async function remindUser(db: DB, p: { id: string; timezone: string; locale: string | null; evening: string | null; summaryPush: boolean | null }, now: Date) {
+async function remindUser(db: DB, p: { id: string; email: string; isDemo: boolean; timezone: string; locale: string | null; evening: string | null; summaryPush: boolean | null }, now: Date) {
   const today = todayIn(p.timezone, now);
   const minute = minutesIntoDay(p.timezone, now);
   const l = normalizeLocale(p.locale);
@@ -119,16 +121,28 @@ async function remindUser(db: DB, p: { id: string; timezone: string; locale: str
 
   // Cheap check first: most minutes nothing is due and no habit needs loading.
   const timed = await db
-    .select({ reminder: habitsTable.reminder })
+    .select({ id: habitsTable.id, reminder: habitsTable.reminder })
     .from(habitsTable)
     .where(and(eq(habitsTable.userId, p.id), isNotNull(habitsTable.reminder), isNull(habitsTable.deletedAt)));
-  const habitDue = timed.some((h) => reminderMinutes(h.reminder).some((at) => inWindow(minute, at)));
+  const dueNow = timed.flatMap((h) => reminderMinutes(h.reminder).filter((at) => inWindow(minute, at)).map((at) => ({ ...h, key: `habit:${h.id}:${at}` })));
+  const habitDue = dueNow.length > 0;
   const eveningDue = !!p.evening && inWindow(minute, toMinutes(p.evening));
   const weekDue = p.summaryPush !== false && inWindow(minute, SUMMARY_AT) && new Date(`${today}T12:00:00Z`).getUTCDay() === 1;
   const monthDue = p.summaryPush !== false && inWindow(minute, SUMMARY_AT) && today.endsWith("-01");
   if (!habitDue && !eveningDue && !weekDue && !monthDue) return;
 
   const habits = (await loadHabits(db, p.id)).filter((h) => h.status === "active");
+  // A steps/sleep reminder judges fresh Garmin data, not the last sync's.
+  const fed = new Set(habits.filter((h) => metricOf(habitAt(h, today))).map((h) => h.id));
+  const garminDue = dueNow.filter((h) => fed.has(h.id));
+  if (garminDue.length) {
+    const sent = await db
+      .select({ key: notificationLog.key })
+      .from(notificationLog)
+      .where(and(eq(notificationLog.userId, p.id), eq(notificationLog.localDate, today)));
+    const done = new Set(sent.map((r) => r.key));
+    if (garminDue.some((h) => !done.has(h.key))) await syncGarminIfStale(db, p, 5 * 60_000, now);
+  }
   const logs = await loadLogs(db, p, habits, today, monthDue ? 70 : 14);
   const day = summarizeDay(habits, logs, today);
   const open = day.perHabit.filter((x) => x.ratio < 1 && (x.habit.type !== "frequency" || isScheduled(x.habit, today)));
