@@ -16,7 +16,7 @@ export function ShellSkeleton() {
           ))}
         </div>
       </aside>
-      <div className="mx-auto w-full max-w-[1320px] flex-1 space-y-5 px-4 pt-5 sm:px-6 lg:px-10 lg:pt-9">
+      <div className="w-full max-w-[1440px] flex-1 space-y-5 px-4 pt-5 sm:px-6 lg:px-10 lg:pt-9">
         <Skeleton className="h-40 rounded-[22px]" />
         <div className="grid gap-4 md:grid-cols-2">
           {Array.from({ length: 4 }, (_, i) => (

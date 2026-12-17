@@ -127,7 +127,7 @@ export function HabitForm({ habit }: { habit?: Habit }) {
   const needsTarget = !["boolean", "avoidance", "checklist"].includes(values.type) && !(values.type === "counter" && values.slots.length);
 
   return (
-    <form onSubmit={submit} className="grid gap-6 xl:grid-cols-[1fr_380px]" noValidate>
+    <form onSubmit={submit} className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-[minmax(0,1fr)_380px]" noValidate>
       <div className="space-y-6">
         {!habit && (
           <Section title={t.habitForm.templateSection} hint={t.habitForm.templateHint}>

@@ -36,7 +36,7 @@ async function AuthenticatedShell({ children }: { children: React.ReactNode }) {
           <Sidebar />
           <div className="flex min-w-0 flex-1 flex-col">
             <MobileTopBar />
-            <main className="mx-auto w-full max-w-[1320px] flex-1 px-4 pb-[calc(env(safe-area-inset-bottom)+96px)] pt-5 sm:px-6 lg:px-10 lg:pb-12 lg:pt-9">
+            <main className="w-full max-w-[1440px] flex-1 px-4 pb-[calc(env(safe-area-inset-bottom)+96px)] pt-5 sm:px-6 lg:px-10 lg:pb-12 lg:pt-9">
               <OfflineBanner />
               <OfflineWarmup />
               {children}
