@@ -11,6 +11,11 @@ const schema = z.object({
   /** Garmin sync (optional): shared secret with the garmin service, and the account it belongs to. */
   GARMIN_SYNC_TOKEN: z.string().optional(),
   GARMIN_DAYMARK_EMAIL: z.string().optional(),
+  /** Web Push (optional): generate with `npx web-push generate-vapid-keys`. */
+  VAPID_PUBLIC_KEY: z.string().optional(),
+  VAPID_PRIVATE_KEY: z.string().optional(),
+  /** Contact for push services: the app's https URL or a mailto: address. */
+  VAPID_SUBJECT: z.string().default("mailto:daymark@localhost"),
   GARMIN_SERVICE_URL: z.string().url().default("http://garmin:8000"),
 });
 

@@ -184,7 +184,7 @@ export function AnalyticsView() {
   );
 }
 
-function Kpi({ Icon, color, label, value, delta, unit = "" }: { Icon: LucideIcon; color: string; label: string; value: string; delta: number | null; unit?: string }) {
+export function Kpi({ Icon, color, label, value, delta, unit = "" }: { Icon: LucideIcon; color: string; label: string; value: string; delta: number | null; unit?: string }) {
   const { t, f } = useI18n();
   const c = `var(--color-${color})`;
   return (

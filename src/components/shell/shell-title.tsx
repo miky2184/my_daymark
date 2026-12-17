@@ -16,6 +16,8 @@ const TITLES: [RegExp, (t: Messages) => string][] = [
   [/^\/library$/, (t) => t.library.title],
   [/^\/dashboard$/, (t) => t.dashboard.title],
   [/^\/analytics$/, (t) => t.analytics.title],
+  [/^\/summary$/, (t) => t.summary.title],
+  [/^\/quick$/, (t) => t.quick.title],
   [/^\/settings$/, (t) => t.settings.title],
   [/^\/(today)?$/, (t) => t.today.title],
 ];

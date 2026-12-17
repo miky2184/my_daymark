@@ -106,6 +106,8 @@ export interface Habit {
   period?: "week";
   linkedBookId?: string | null;
   endDate?: ISODate | null;
+  /** "HH:MM": push a reminder at this local time if the habit is still open. */
+  reminderTime?: string | null;
   categoryName?: string;
   sortOrder?: number;
   versions?: HabitVersion[];

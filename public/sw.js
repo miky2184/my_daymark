@@ -7,12 +7,13 @@
  *    Next.js (experimental.useOffline) retries those itself when the network returns.
  *  - Cached pages contain the signed-in user's data: they are deleted on sign-out
  *    (message CLEAR_USER_DATA) and never shared across origins.
+ *  - Web Push: shows reminders; a tap opens (or focuses) the page they point to.
  */
-const VERSION = "v2";
+const VERSION = "v3";
 const STATIC_CACHE = `daymark-static-${VERSION}`;
 const PAGE_CACHE = `daymark-pages-${VERSION}`;
 const PRECACHE = ["/offline", "/brand/icon-192.png", "/brand/mark.png"];
-const APP_PAGES = /^\/(today|dashboard|habits(\/[^/]+(\/edit)?)?|analytics|library|settings)$/;
+const APP_PAGES = /^\/(today|dashboard|habits(\/[^/]+(\/edit)?)?|analytics|summary|quick|library|settings)$/;
 const STATIC_MAX = 300;
 
 self.addEventListener("install", (event) => {
@@ -102,3 +103,41 @@ async function trim(cache) {
   const keys = await cache.keys();
   for (let i = 0; i < keys.length - STATIC_MAX; i++) await cache.delete(keys[i]);
 }
+
+/* ------------------------------------------------------------------ push */
+
+self.addEventListener("push", (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    data = { body: event.data ? event.data.text() : "" };
+  }
+  const url = typeof data.url === "string" && data.url.startsWith("/") ? data.url : "/today";
+  event.waitUntil(
+    self.registration.showNotification(data.title || "My Daymark", {
+      body: data.body || "",
+      tag: data.tag || undefined,
+      icon: "/brand/icon-192.png",
+      badge: "/brand/badge-96.png",
+      data: { url },
+    }),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const target = new URL(event.notification.data?.url || "/today", self.location.origin);
+  if (target.origin !== self.location.origin) return;
+  event.waitUntil(
+    (async () => {
+      const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      const open = windows.find((w) => new URL(w.url).origin === self.location.origin);
+      if (open) {
+        await open.focus();
+        return open.navigate(target.href);
+      }
+      return self.clients.openWindow(target.href);
+    })(),
+  );
+});

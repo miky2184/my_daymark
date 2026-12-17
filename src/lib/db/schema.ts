@@ -74,6 +74,10 @@ export const userSettings = pgTable("user_settings", {
   weekStart: smallint("week_start").notNull().default(1),
   dayCompleteThreshold: real("day_complete_threshold").notNull().default(1),
   locale: text("locale").notNull().default("en-GB"),
+  /** "HH:MM" local time of the evening nudge about habits still open; null = off. */
+  eveningReminder: text("evening_reminder"),
+  /** Push "your weekly / monthly summary is ready" (Monday and the 1st, 09:00). */
+  summaryPush: boolean("summary_push").notNull().default(true),
   updatedAt: updatedAt(),
 });
 
@@ -139,6 +143,8 @@ export const habits = pgTable(
     sortOrder: integer("sort_order").notNull().default(0),
     linkedBookId: uuid("linked_book_id").references(() => books.id, { onDelete: "set null" }),
     templateKey: text("template_key"),
+    /** "HH:MM" local time: push a reminder if the habit is still open then; null = none. */
+    reminderTime: text("reminder_time"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
@@ -291,4 +297,34 @@ export const userAchievements = pgTable(
     context: jsonb("context").notNull().default({}),
   },
   (t) => [primaryKey({ columns: [t.userId, t.achievementId] })],
+);
+
+/* ------------------------------------------------------------------ notifications */
+
+/** Web Push subscriptions, one per browser/device. */
+export const pushSubscriptions = pgTable(
+  "push_subscriptions",
+  {
+    id: uuid("id").primaryKey(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    endpoint: text("endpoint").notNull(),
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    userAgent: text("user_agent"),
+    createdAt: createdAt(),
+    lastSentAt: timestamp("last_sent_at", { withTimezone: true }),
+  },
+  (t) => [uniqueIndex("push_subscriptions_endpoint_uq").on(t.endpoint), index("push_subscriptions_user_idx").on(t.userId)],
+);
+
+/** One row per notification sent: makes each reminder fire at most once a day. */
+export const notificationLog = pgTable(
+  "notification_log",
+  {
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    key: text("key").notNull(),
+    localDate: date("local_date").notNull(),
+    sentAt: timestamp("sent_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.key, t.localDate] })],
 );

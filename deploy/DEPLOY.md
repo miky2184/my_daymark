@@ -145,6 +145,20 @@ docker compose up -d        # migrate runs first, then the new app replaces the 
 
 Open pages pick up the new version through the "A new version is ready · Reload" notice.
 
+## 7a. Reminders (Web Push, optional)
+
+Per-habit reminders, the evening nudge and the "summary is ready" notice are sent by the app
+itself (a timer in the server process, once a minute) through the browsers' push services
+(Google FCM for Chrome/Android, Apple for Safari/iOS, Mozilla for Firefox). The payload is
+encrypted end to end; nothing else leaves the NUC.
+
+1. Generate the keys once: `docker run --rm node:22-alpine npx -y web-push generate-vapid-keys`.
+2. In `.env`: `VAPID_PUBLIC_KEY=…`, `VAPID_PRIVATE_KEY=…`, `VAPID_SUBJECT=https://<your domain>`.
+3. `docker compose up -d app`, then on each phone: Settings → Reminders → Turn on.
+   iPhone: add the app to the Home Screen first (iOS 16.4+).
+
+The app log shows `[reminders] push reminders on` when the keys are loaded.
+
 ## 7b. Garmin Connect sync (optional)
 
 The "Sync Garmin" button on Today pulls steps and sleep for today and the two days before

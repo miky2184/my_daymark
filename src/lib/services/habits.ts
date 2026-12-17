@@ -107,6 +107,7 @@ export async function loadHabits(db: DB, userId: string): Promise<Habit[]> {
       endDate: h.endDate,
       sortOrder: h.sortOrder,
       linkedBookId: h.linkedBookId,
+      reminderTime: h.reminderTime,
       type: current?.type ?? "boolean",
       visual: current?.visual ?? "ring",
       target: current?.target ?? 1,
@@ -193,6 +194,7 @@ export async function createHabit(db: DB, userId: string, input: HabitInput): Pr
       sortOrder: Number(max) + 1,
       linkedBookId: input.linkedBookId ?? null,
       templateKey: input.templateKey ?? null,
+      reminderTime: input.reminderTime ?? null,
     });
     await insertVersion(tx, id, input.startDate, input);
     return id;
@@ -231,6 +233,7 @@ export async function updateHabit(db: DB, userId: string, habitId: string, input
         color: input.color,
         endDate: input.endDate ?? null,
         linkedBookId: input.linkedBookId ?? null,
+        reminderTime: input.reminderTime ?? null,
         updatedAt: new Date(),
       })
       .where(and(eq(habits.id, habitId), eq(habits.userId, userId)));

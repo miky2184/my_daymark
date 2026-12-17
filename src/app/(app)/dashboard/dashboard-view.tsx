@@ -1,6 +1,6 @@
 "use client";
 
-import { ChartLine } from "lucide-react";
+import { CalendarRange, ChartLine } from "lucide-react";
 import Link from "next/link";
 import { ActivityTimeline } from "@/components/dashboard/activity-timeline";
 import { DailyOverview } from "@/components/dashboard/daily-overview";
@@ -37,9 +37,14 @@ export function DashboardView() {
           </h1>
           <p className="mt-1 text-sm text-muted">{dayMessage(t, todaySummary.score ?? 0, todaySummary.completed, todaySummary.scheduled)}</p>
         </div>
-        <Link href="/analytics" className="inline-flex h-10 items-center gap-2 rounded-full bg-surface px-4 text-sm font-medium shadow-sm ring-1 ring-line hover:ring-royal/40">
-          <ChartLine size={15} className="text-royal" /> {t.dashboard.fullAnalytics}
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/summary" className="inline-flex h-10 items-center gap-2 rounded-full bg-surface px-4 text-sm font-medium shadow-sm ring-1 ring-line hover:ring-royal/40">
+            <CalendarRange size={15} className="text-royal" /> {t.summary.openSummary}
+          </Link>
+          <Link href="/analytics" className="inline-flex h-10 items-center gap-2 rounded-full bg-surface px-4 text-sm font-medium shadow-sm ring-1 ring-line hover:ring-royal/40">
+            <ChartLine size={15} className="text-royal" /> {t.dashboard.fullAnalytics}
+          </Link>
+        </div>
       </header>
 
       <div className="grid gap-5 xl:grid-cols-[1.45fr_1fr]">

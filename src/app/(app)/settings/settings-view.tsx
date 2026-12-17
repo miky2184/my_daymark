@@ -11,6 +11,7 @@ import { useI18n } from "@/lib/i18n/client";
 import type { Messages } from "@/lib/i18n/messages";
 import { cn } from "@/lib/utils";
 import { changePassword, endSession, saveProfile, type FormResult } from "./actions";
+import { RemindersCard, type RemindersProps } from "./reminders-card";
 
 const input = "h-11 w-full rounded-xl border border-line-strong bg-surface px-3.5 text-sm outline-none transition focus:border-royal focus:ring-4 focus:ring-royal/15";
 const label = "mb-1.5 block text-xs font-semibold text-muted";
@@ -21,9 +22,10 @@ interface Props {
   currentSessionId: string;
   sessions: { id: string; userAgent: string | null; lastSeenAt: string }[];
   timezones: string[];
+  reminders: RemindersProps;
 }
 
-export function SettingsView({ user, currentSessionId, sessions, timezones }: Props) {
+export function SettingsView({ user, currentSessionId, sessions, timezones, reminders }: Props) {
   const [profile, saveProfileAction, savingProfile] = useActionState<FormResult, FormData>(saveProfile, {});
   const [pwd, changePasswordAction, savingPwd] = useActionState<FormResult, FormData>(changePassword, {});
   const [ending, start] = useTransition();
@@ -91,6 +93,8 @@ export function SettingsView({ user, currentSessionId, sessions, timezones }: Pr
           </form>
         </div>
       </Card>
+
+      <RemindersCard {...reminders} />
 
       <Card className="p-5 sm:p-6 xl:col-span-2">
         <CardHeader

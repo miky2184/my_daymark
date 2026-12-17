@@ -39,6 +39,7 @@ interface FormValues {
   quickAdds: number[];
   linkedBookId: string | null;
   templateKey?: string;
+  reminderTime: string;
 }
 
 function fromHabit(h: Habit): FormValues {
@@ -46,6 +47,7 @@ function fromHabit(h: Habit): FormValues {
     name: h.name, description: h.description ?? "", categoryId: h.categoryId || null, type: h.type, visual: h.visual,
     target: h.target, unit: h.unit, icon: h.icon, color: h.color, startDate: h.startDate, endDate: h.endDate ?? "",
     weekdays: h.weekdays ?? [], slots: h.slots ?? [], quickAdds: h.quickAdds ?? [], linkedBookId: h.linkedBookId ?? null,
+    reminderTime: h.reminderTime ?? "",
   };
 }
 
@@ -59,7 +61,7 @@ export function HabitForm({ habit }: { habit?: Habit }) {
       ? fromHabit(habit)
       : {
           name: "", description: "", categoryId: state.categories[0]?.id ?? null, type: "boolean", visual: "ring", target: 1, unit: "",
-          icon: "Sparkles", color: "royal", startDate: today, endDate: "", weekdays: [], slots: [], quickAdds: [], linkedBookId: null,
+          icon: "Sparkles", color: "royal", startDate: today, endDate: "", weekdays: [], slots: [], quickAdds: [], linkedBookId: null, reminderTime: "",
         },
   );
   const [applyFrom, setApplyFrom] = useState<"today" | "tomorrow">("today");
@@ -76,6 +78,7 @@ export function HabitForm({ habit }: { habit?: Habit }) {
       name: text.name, description: text.description, categoryId: cat?.id ?? values.categoryId, type: tpl.type, visual: tpl.visual, target: tpl.target,
       unit: text.unit, icon: tpl.icon, color: tpl.color, startDate: values.startDate, endDate: "", weekdays: tpl.weekdays ?? [], slots: text.slots ?? [],
       quickAdds: tpl.quickAdds ?? [], linkedBookId: tpl.visual === "book" ? (state.books.find((b) => b.status === "reading")?.id ?? null) : null, templateKey: tpl.key,
+      reminderTime: values.reminderTime,
     });
   };
 
@@ -106,6 +109,7 @@ export function HabitForm({ habit }: { habit?: Habit }) {
       quickAdds: ["quantity", "duration", "counter"].includes(values.type) && values.quickAdds.length ? values.quickAdds : undefined,
       weekdays: values.type !== "frequency" && values.weekdays.length && values.weekdays.length < 7 ? values.weekdays : undefined,
       endDate: values.endDate || null,
+      reminderTime: values.reminderTime || null,
       linkedBookId: values.visual === "book" ? values.linkedBookId : null,
     };
   };
@@ -287,6 +291,9 @@ export function HabitForm({ habit }: { habit?: Habit }) {
             </Field>
             <Field label={t.habitForm.endDate} error={err("endDate")}>
               <input className={input} type="date" value={values.endDate} min={values.startDate} onChange={(e) => set("endDate", e.target.value)} />
+            </Field>
+            <Field label={t.habitForm.reminder} hint={t.habitForm.reminderHint} error={err("reminderTime")}>
+              <input className={input} type="time" value={values.reminderTime} onChange={(e) => set("reminderTime", e.target.value)} />
             </Field>
           </div>
         </Section>

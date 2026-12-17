@@ -188,3 +188,18 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Summary "Print / PDF": only the page content, no app chrome. */
+@media print {
+  @page {
+    margin: 14mm;
+  }
+  main {
+    padding: 0 !important;
+    max-width: none !important;
+  }
+  .card {
+    break-inside: avoid;
+    box-shadow: none;
+  }
+}

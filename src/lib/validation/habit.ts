@@ -35,6 +35,7 @@ export function habitSchema(t: Messages) {
       quickAdds: z.array(z.coerce.number().positive().max(100_000)).max(4).optional(),
       linkedBookId: z.string().uuid().nullable().optional(),
       templateKey: z.string().max(40).optional(),
+      reminderTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, e.invalidTime).nullable().optional(),
     })
     .superRefine((v, ctx) => {
       if (v.endDate && v.endDate < v.startDate) ctx.addIssue({ code: "custom", path: ["endDate"], message: e.endBeforeStart });
