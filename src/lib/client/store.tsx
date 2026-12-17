@@ -47,6 +47,8 @@ interface StoreValue {
     timezone: string;
     achievements: Record<string, string>;
     booksCompleted: number;
+    /** The Garmin "Sync" button is available for this account. */
+    garmin: boolean;
   };
   /** Named at render time from the message catalogue by key (UI language). */
   celebration: { key: string; more: number } | null;
@@ -55,6 +57,8 @@ interface StoreValue {
   toast: Toast | null;
   dismissToast: () => void;
   sync: { status: SyncStatus; pending: number };
+  /** Pull steps and sleep from Garmin Connect (last few days). */
+  garminSync: { busy: boolean; run: () => Promise<void> };
   actions: {
     addValue: (habitId: string, amount: number, date?: ISODate) => void;
     /** Replaces the day's value (e.g. hours slept last night) instead of adding to it. */
@@ -160,6 +164,50 @@ export function AppStoreProvider({ initial, children }: { initial: AppData; chil
   }, [earned, celebrate]);
 
   /* --------------------------------------------------------------- sync */
+  /** Merge recomputed days, books and unlocks returned by the server. */
+  const applyServer = useCallback(
+    (data: Pick<SyncResponse, "days" | "books" | "unlocked" | "serverTime">) => {
+      setServerLogs((cur) => {
+        const next = { ...cur };
+        for (const d of data.days) next[d.date] = { ...(next[d.date] ?? {}), [d.habitId]: d.log };
+        return next;
+      });
+      if (data.books.length) setBooks((cur) => cur.map((b) => data.books.find((x) => x.id === b.id) ?? b));
+      setServerAsOf(data.serverTime);
+      if (data.unlocked?.length) {
+        const at = data.serverTime;
+        setEarned((cur) => ({ ...cur, ...Object.fromEntries(data.unlocked!.map((u) => [u.key, at])) }));
+        celebrate(data.unlocked);
+      }
+    },
+    [celebrate],
+  );
+
+  const [garminBusy, setGarminBusy] = useState(false);
+  const runGarmin = useCallback(async () => {
+    if (garminBusy) return;
+    setGarminBusy(true);
+    try {
+      const res = await fetch("/api/garmin/sync", { method: "POST" });
+      if (res.status === 401) {
+        router.push("/login");
+        return;
+      }
+      const data = (await res.json().catch(() => null)) as (SyncResponse & { updated: number; error?: string }) | null;
+      if (!res.ok || !data) {
+        const code = data?.error;
+        showToast(code === "auth" ? t.tracking.garminAuth : code === "rate_limited" ? t.tracking.garminRateLimited : t.tracking.garminUnreachable, { tone: "error" });
+        return;
+      }
+      applyServer(data);
+      showToast(data.updated ? t.tracking.garminSynced(data.updated) : t.tracking.garminUpToDate);
+    } catch {
+      showToast(t.tracking.garminUnreachable, { tone: "error" });
+    } finally {
+      setGarminBusy(false);
+    }
+  }, [garminBusy, router, showToast, applyServer, t]);
+
   const flush = useCallback(async () => {
     if (inflight.current) return;
     const batch = pendingRef.current;
@@ -180,20 +228,9 @@ export function AppStoreProvider({ initial, children }: { initial: AppData; chil
       if (!res.ok) throw new Error(`sync ${res.status}`);
       const data = (await res.json()) as SyncResponse;
       const done = new Set([...data.accepted, ...data.rejected.map((r) => r.id)]);
-      setServerLogs((cur) => {
-        const next = { ...cur };
-        for (const d of data.days) next[d.date] = { ...(next[d.date] ?? {}), [d.habitId]: d.log };
-        return next;
-      });
-      if (data.books.length) setBooks((cur) => cur.map((b) => data.books.find((x) => x.id === b.id) ?? b));
+      applyServer(data);
       setPending((cur) => cur.filter((e) => !done.has(e.id)));
-      setServerAsOf(data.serverTime);
       void outboxRemove([...done]);
-      if (data.unlocked?.length) {
-        const at = data.serverTime;
-        setEarned((cur) => ({ ...cur, ...Object.fromEntries(data.unlocked!.map((u) => [u.key, at])) }));
-        celebrate(data.unlocked);
-      }
       if (data.rejected.length) showToast(t.tracking.syncRejected, { tone: "error" });
       retry.current = 0;
       setStatus("idle");
@@ -205,7 +242,7 @@ export function AppStoreProvider({ initial, children }: { initial: AppData; chil
     } finally {
       inflight.current = false;
     }
-  }, [router, showToast, celebrate, t]);
+  }, [router, showToast, applyServer, t]);
   useLayoutEffect(() => {
     flushRef.current = flush;
   }, [flush]);
@@ -369,6 +406,7 @@ export function AppStoreProvider({ initial, children }: { initial: AppData; chil
         timezone,
         achievements: earned,
         booksCompleted: source.booksCompleted ?? 0,
+        garmin: source.garmin ?? false,
       },
       celebration,
       dismissCelebration: () => setCelebration(null),
@@ -376,9 +414,10 @@ export function AppStoreProvider({ initial, children }: { initial: AppData; chil
       toast,
       dismissToast: () => setToast(null),
       sync: { status, pending: pending.length },
+      garminSync: { busy: garminBusy, run: runGarmin },
       actions,
     }),
-    [source, today, timezone, nowMinute, selected, logs, books, earned, celebration, toast, status, pending.length, actions],
+    [source, today, timezone, nowMinute, selected, logs, books, earned, celebration, toast, status, pending.length, garminBusy, runGarmin, actions],
   );
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;

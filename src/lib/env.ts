@@ -8,6 +8,10 @@ const schema = z.object({
   COOKIE_SECURE: z.enum(["true", "false"]).optional(),
   SESSION_TTL_DAYS: z.coerce.number().int().min(1).max(365).default(30),
   APP_TIMEZONE: z.string().default("Europe/Rome"),
+  /** Garmin sync (optional): shared secret with the garmin service, and the account it belongs to. */
+  GARMIN_SYNC_TOKEN: z.string().optional(),
+  GARMIN_DAYMARK_EMAIL: z.string().optional(),
+  GARMIN_SERVICE_URL: z.string().url().default("http://garmin:8000"),
 });
 
 let cached: z.infer<typeof schema> | null = null;

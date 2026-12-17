@@ -229,7 +229,7 @@ export function MiniCover({ title, className }: { title: string; className?: str
 }
 
 function StepsBody({ habit, log, ratio, date }: HabitCardProps) {
-  const { actions } = useAppStore();
+  const { actions, state } = useAppStore();
   const { t, f } = useI18n();
   const color = BRAND_HEX[habit.color];
   return (
@@ -247,7 +247,7 @@ function StepsBody({ habit, log, ratio, date }: HabitCardProps) {
           <p className="mt-1.5 text-xs text-muted">{t.tracking.kmWalked(f.number(log.value * 0.00075, { minimumFractionDigits: 1, maximumFractionDigits: 1 }))}</p>
         </div>
         <QuickButtons amounts={habit.quickAdds ?? []} unit="" color={color} onAdd={(n) => actions.addValue(habit.id, n, date)} />
-        <p className="text-[11px] text-subtle">{t.tracking.healthConnectLater}</p>
+        <p className="text-[11px] text-subtle">{state.garmin ? t.tracking.garminSource : t.tracking.healthConnectLater}</p>
       </div>
     </div>
   );

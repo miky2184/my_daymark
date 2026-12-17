@@ -145,6 +145,36 @@ docker compose up -d        # migrate runs first, then the new app replaces the 
 
 Open pages pick up the new version through the "A new version is ready · Reload" notice.
 
+## 7b. Garmin Connect sync (optional)
+
+The "Sync Garmin" button on Today pulls steps and sleep for today and the two days before
+into the habits that use the **steps ring** and **night sky** visuals. It goes through the
+`garmin` service (profile `garmin`, folder `garmin/`), built on the unofficial
+`python-garminconnect` library: it logs in with your Garmin account, is not endorsed by
+Garmin and may stop working when Garmin changes its login.
+
+1. In `.env` (keep it `chmod 600`):
+
+   ```bash
+   COMPOSE_PROFILES=garmin          # add to what is there, comma-separated
+   GARMIN_EMAIL=you@example.com
+   GARMIN_PASSWORD=...
+   GARMIN_SYNC_TOKEN=...            # openssl rand -hex 32
+   GARMIN_DAYMARK_EMAIL=...         # the Daymark login that gets the button
+   ```
+
+2. Build and start: `docker compose build && docker compose up -d`.
+3. Account with two-step verification (MFA): log in once interactively, then restart it:
+   `docker compose run --rm garmin python app.py login && docker compose restart garmin`.
+   The session tokens stay in the `garmin-tokens` volume; the service logs in again with the
+   password only when Garmin rejects them.
+4. Check: `docker compose logs --tail 20 garmin`. A "login failed" line means wrong
+   credentials, MFA needed (step 3) or Garmin blocking logins for a while.
+
+The service publishes no port; only the app calls it, with `GARMIN_SYNC_TOKEN`.
+Turn it off by removing `garmin` from `COMPOSE_PROFILES` and running
+`docker compose up -d --remove-orphans`.
+
 ## 8. Security checklist
 
 - [ ] No `ports:` on `db`; `docker compose ps` shows no `5432` mapping.

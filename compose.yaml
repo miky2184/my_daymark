@@ -8,6 +8,8 @@
 #             an existing PostgreSQL instead (DATABASE_URL pointing at it).
 #  - backup:  nightly pg_dump with retention into ${BACKUP_DIR}.
 #  - caddy:   optional TLS reverse proxy (profile "proxy"); skip it if the host already has one.
+#  - garmin:  optional Garmin Connect bridge (profile "garmin") behind the Today "Sync" button.
+#             No published port: only the app talks to it.
 name: daymark
 
 x-app-env: &app-env
@@ -15,6 +17,12 @@ x-app-env: &app-env
   COOKIE_SECURE: ${COOKIE_SECURE:-true}
   SESSION_TTL_DAYS: ${SESSION_TTL_DAYS:-30}
   APP_TIMEZONE: ${APP_TIMEZONE:-Europe/Rome}
+
+x-garmin-app-env: &garmin-app-env
+  # Garmin sync is on only when both are set (and the "garmin" profile is running).
+  GARMIN_SYNC_TOKEN: ${GARMIN_SYNC_TOKEN:-}
+  GARMIN_DAYMARK_EMAIL: ${GARMIN_DAYMARK_EMAIL:-}
+  GARMIN_SERVICE_URL: ${GARMIN_SERVICE_URL:-http://garmin:8000}
 
 services:
   db:
@@ -53,7 +61,8 @@ services:
     image: my-daymark:${DAYMARK_TAG:-latest}
     build: .
     restart: unless-stopped
-    environment: *app-env
+    environment:
+      <<: [*app-env, *garmin-app-env]
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -87,6 +96,25 @@ services:
     extra_hosts: ["host.docker.internal:host-gateway"]
     networks: [internal, egress]
 
+  garmin:
+    image: my-daymark-garmin:latest
+    build: ./garmin
+    profiles: ["garmin"]
+    restart: unless-stopped
+    environment:
+      GARMIN_EMAIL: ${GARMIN_EMAIL:-}
+      GARMIN_PASSWORD: ${GARMIN_PASSWORD:-}
+      GARMIN_SYNC_TOKEN: ${GARMIN_SYNC_TOKEN:-}
+      TZ: ${APP_TIMEZONE:-Europe/Rome}
+    volumes:
+      - garmin-tokens:/data
+    # egress: it must reach Garmin Connect on the internet; internal: where the app finds it.
+    networks: [internal, egress]
+    read_only: true
+    tmpfs: ["/tmp"]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+
   caddy:
     image: caddy:2-alpine
     profiles: ["proxy"]
@@ -117,3 +145,4 @@ volumes:
   app-cache:
   caddy-data:
   caddy-config:
+  garmin-tokens:
