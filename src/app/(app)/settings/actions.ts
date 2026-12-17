@@ -7,6 +7,7 @@ import { verifyPassword } from "@/lib/auth/password";
 import { revokeSession } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
 import { getI18n } from "@/lib/i18n/server";
+import { createApiToken, revokeApiToken, TooManyTokensError } from "@/lib/services/api-tokens";
 import { setReminderSettings } from "@/lib/services/notifications";
 import { findUserByEmail, setPassword, updateProfile } from "@/lib/services/users";
 
@@ -73,4 +74,26 @@ export async function saveReminderSettings(input: { evening: string; summaryPush
   if (!parsed.success) return { error: t.common.invalidInput };
   await setReminderSettings(db, user.id, { evening: parsed.data.evening || null, summaryPush: parsed.data.summaryPush });
   return { ok: true };
+}
+
+/** Returns the new token once: only its hash is stored. */
+export async function createShortcutToken(name: string): Promise<{ token?: string; error?: string }> {
+  const user = await requireUser();
+  const { t } = await getI18n();
+  const parsed = z.string().trim().min(1).max(40).safeParse(name);
+  if (!parsed.success) return { error: t.common.invalidInput };
+  try {
+    const token = await createApiToken(db, user.id, parsed.data);
+    revalidatePath("/settings");
+    return { token };
+  } catch (e) {
+    if (e instanceof TooManyTokensError) return { error: t.shortcuts.tooMany };
+    throw e;
+  }
+}
+
+export async function revokeShortcutToken(id: string) {
+  const user = await requireUser();
+  await revokeApiToken(db, user.id, z.string().uuid().parse(id));
+  revalidatePath("/settings");
 }

@@ -1,4 +1,5 @@
 import type { ISODate } from "./dates";
+import type { HabitReminder } from "./reminders";
 import type { DefaultCategoryKey } from "./templates";
 
 /** Brand hues, used for categories and habit identity (never for status). */
@@ -106,8 +107,8 @@ export interface Habit {
   period?: "week";
   linkedBookId?: string | null;
   endDate?: ISODate | null;
-  /** "HH:MM": push a reminder at this local time if the habit is still open. */
-  reminderTime?: string | null;
+  /** Push reminders; sent only while the habit is behind (see domain/reminders.ts). */
+  reminder?: HabitReminder | null;
   categoryName?: string;
   sortOrder?: number;
   versions?: HabitVersion[];

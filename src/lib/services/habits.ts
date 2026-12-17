@@ -5,6 +5,7 @@
  */
 import { and, asc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 import { addDays, type ISODate } from "@/lib/domain/dates";
+import type { HabitReminder } from "@/lib/domain/reminders";
 import { DEFAULT_CATEGORIES, systemCategoryKey } from "@/lib/domain/templates";
 import { LOCALES, type Locale } from "@/lib/i18n/config";
 import { getMessages } from "@/lib/i18n/messages";
@@ -21,6 +22,12 @@ export class NotFoundError extends Error {
     super(message);
     this.entity = entity;
   }
+}
+
+/** Fixed times sorted, so "the k-th reminder" always means the k-th time of the day. */
+function normalizeReminder(r: HabitInput["reminder"]): HabitReminder | null {
+  if (!r) return null;
+  return r.kind === "times" ? { kind: "times", times: [...r.times].sort() } : r;
 }
 
 /* ------------------------------------------------------------------ categories */
@@ -107,7 +114,7 @@ export async function loadHabits(db: DB, userId: string): Promise<Habit[]> {
       endDate: h.endDate,
       sortOrder: h.sortOrder,
       linkedBookId: h.linkedBookId,
-      reminderTime: h.reminderTime,
+      reminder: h.reminder ?? null,
       type: current?.type ?? "boolean",
       visual: current?.visual ?? "ring",
       target: current?.target ?? 1,
@@ -194,7 +201,7 @@ export async function createHabit(db: DB, userId: string, input: HabitInput): Pr
       sortOrder: Number(max) + 1,
       linkedBookId: input.linkedBookId ?? null,
       templateKey: input.templateKey ?? null,
-      reminderTime: input.reminderTime ?? null,
+      reminder: normalizeReminder(input.reminder),
     });
     await insertVersion(tx, id, input.startDate, input);
     return id;
@@ -233,7 +240,7 @@ export async function updateHabit(db: DB, userId: string, habitId: string, input
         color: input.color,
         endDate: input.endDate ?? null,
         linkedBookId: input.linkedBookId ?? null,
-        reminderTime: input.reminderTime ?? null,
+        reminder: normalizeReminder(input.reminder),
         updatedAt: new Date(),
       })
       .where(and(eq(habits.id, habitId), eq(habits.userId, userId)));

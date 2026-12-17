@@ -15,6 +15,20 @@
       "when": 1797491052952,
       "tag": "0001_reminders",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797497262987,
+      "tag": "0002_shortcuts_recurring",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797497268763,
+      "tag": "0003_drop_reminder_time",
+      "breakpoints": true
     }
   ]
 }

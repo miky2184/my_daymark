@@ -2,6 +2,7 @@
 
 import { Check, LoaderCircle, Plus, Trash2 } from "lucide-react";
 import { useMemo, useState, useTransition } from "react";
+import { Segmented } from "@/components/ui/segmented";
 import { addCategory, saveHabit, type HabitFormState } from "@/app/(app)/habits/actions";
 import { HabitIcon } from "@/components/habits/icon";
 import { HabitCard } from "@/components/tracking/habit-card";
@@ -9,6 +10,7 @@ import { useAppStore } from "@/lib/client/store";
 import {
   categoryLabel, HABIT_TEMPLATES, HABIT_TYPES, ICON_CHOICES, localizeTemplate, VISUALS_BY_TYPE, weekdayDate, type HabitTemplate,
 } from "@/lib/domain/templates";
+import { MAX_REMINDER_TIMES, fromMinutes, reminderMinutes, type HabitReminder } from "@/lib/domain/reminders";
 import { BRAND_HEX, type BrandColor, type DayLog, type Habit, type HabitType, type HabitVisual, type Slot } from "@/lib/domain/types";
 import { useI18n } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils";
@@ -39,7 +41,28 @@ interface FormValues {
   quickAdds: number[];
   linkedBookId: string | null;
   templateKey?: string;
-  reminderTime: string;
+  reminder: ReminderValues;
+}
+
+interface ReminderValues {
+  mode: "off" | HabitReminder["kind"];
+  times: string[];
+  every: number;
+  from: string;
+  to: string;
+}
+
+const REMINDER_DEFAULTS: ReminderValues = { mode: "off", times: ["21:00"], every: 3, from: "09:00", to: "21:00" };
+
+function reminderValues(r: HabitReminder | null | undefined): ReminderValues {
+  if (!r) return REMINDER_DEFAULTS;
+  return r.kind === "times" ? { ...REMINDER_DEFAULTS, mode: "times", times: r.times } : { ...REMINDER_DEFAULTS, mode: "interval", every: r.every, from: r.from, to: r.to };
+}
+
+function reminderPayload(v: ReminderValues): HabitReminder | null {
+  if (v.mode === "times") return { kind: "times", times: v.times.filter(Boolean) };
+  if (v.mode === "interval") return { kind: "interval", every: v.every, from: v.from, to: v.to };
+  return null;
 }
 
 function fromHabit(h: Habit): FormValues {
@@ -47,7 +70,7 @@ function fromHabit(h: Habit): FormValues {
     name: h.name, description: h.description ?? "", categoryId: h.categoryId || null, type: h.type, visual: h.visual,
     target: h.target, unit: h.unit, icon: h.icon, color: h.color, startDate: h.startDate, endDate: h.endDate ?? "",
     weekdays: h.weekdays ?? [], slots: h.slots ?? [], quickAdds: h.quickAdds ?? [], linkedBookId: h.linkedBookId ?? null,
-    reminderTime: h.reminderTime ?? "",
+    reminder: reminderValues(h.reminder),
   };
 }
 
@@ -61,7 +84,7 @@ export function HabitForm({ habit }: { habit?: Habit }) {
       ? fromHabit(habit)
       : {
           name: "", description: "", categoryId: state.categories[0]?.id ?? null, type: "boolean", visual: "ring", target: 1, unit: "",
-          icon: "Sparkles", color: "royal", startDate: today, endDate: "", weekdays: [], slots: [], quickAdds: [], linkedBookId: null, reminderTime: "",
+          icon: "Sparkles", color: "royal", startDate: today, endDate: "", weekdays: [], slots: [], quickAdds: [], linkedBookId: null, reminder: REMINDER_DEFAULTS,
         },
   );
   const [applyFrom, setApplyFrom] = useState<"today" | "tomorrow">("today");
@@ -78,7 +101,7 @@ export function HabitForm({ habit }: { habit?: Habit }) {
       name: text.name, description: text.description, categoryId: cat?.id ?? values.categoryId, type: tpl.type, visual: tpl.visual, target: tpl.target,
       unit: text.unit, icon: tpl.icon, color: tpl.color, startDate: values.startDate, endDate: "", weekdays: tpl.weekdays ?? [], slots: text.slots ?? [],
       quickAdds: tpl.quickAdds ?? [], linkedBookId: tpl.visual === "book" ? (state.books.find((b) => b.status === "reading")?.id ?? null) : null, templateKey: tpl.key,
-      reminderTime: values.reminderTime,
+      reminder: values.reminder,
     });
   };
 
@@ -109,7 +132,7 @@ export function HabitForm({ habit }: { habit?: Habit }) {
       quickAdds: ["quantity", "duration", "counter"].includes(values.type) && values.quickAdds.length ? values.quickAdds : undefined,
       weekdays: values.type !== "frequency" && values.weekdays.length && values.weekdays.length < 7 ? values.weekdays : undefined,
       endDate: values.endDate || null,
-      reminderTime: values.reminderTime || null,
+      reminder: reminderPayload(values.reminder),
       linkedBookId: values.visual === "book" ? values.linkedBookId : null,
     };
   };
@@ -292,11 +315,15 @@ export function HabitForm({ habit }: { habit?: Habit }) {
             <Field label={t.habitForm.endDate} error={err("endDate")}>
               <input className={input} type="date" value={values.endDate} min={values.startDate} onChange={(e) => set("endDate", e.target.value)} />
             </Field>
-            <Field label={t.habitForm.reminder} hint={t.habitForm.reminderHint} error={err("reminderTime")}>
-              <input className={input} type="time" value={values.reminderTime} onChange={(e) => set("reminderTime", e.target.value)} />
-            </Field>
           </div>
         </Section>
+
+        <ReminderSection
+          value={values.reminder}
+          onChange={(r) => set("reminder", r)}
+          slotCount={values.type === "checklist" || values.type === "counter" ? values.slots.length : 0}
+          error={err("reminder")}
+        />
 
         <Section title={t.habitForm.appearance}>
           <p className={labelCls}>{t.habitForm.icon}</p>
@@ -503,4 +530,94 @@ function CategoryField({ value, onChange }: { value: string | null; onChange: (v
       </div>
     </Field>
   );
+}
+
+function ReminderSection({ value, onChange, slotCount, error }: { value: ReminderValues; onChange: (v: ReminderValues) => void; slotCount: number; error?: string }) {
+  const { t } = useI18n();
+  const h = t.habitForm;
+  const patch = (p: Partial<ReminderValues>) => onChange({ ...value, ...p });
+  const times = reminderMinutes(reminderPayload(value)).map(fromMinutes);
+  const hint = value.mode === "off" ? h.reminderOffHint : value.mode === "times" ? h.reminderTimesHint(value.times.length === slotCount ? slotCount : 0) : h.reminderIntervalHint;
+
+  return (
+    <Section title={h.reminders}>
+      <Segmented
+        size="md"
+        value={value.mode}
+        onChange={(mode) => patch({ mode })}
+        options={[
+          { value: "off", label: h.reminderModes.off },
+          { value: "times", label: h.reminderModes.times },
+          { value: "interval", label: h.reminderModes.interval },
+        ]}
+      />
+      <p className="mt-3 text-xs text-muted">{hint}</p>
+
+      {value.mode === "times" && (
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          {value.times.map((time, i) => (
+            <div key={i} className="flex items-center gap-1">
+              <input
+                className={cn(input, "w-32")}
+                type="time"
+                aria-label={`${h.reminders} ${i + 1}`}
+                value={time}
+                onChange={(e) => patch({ times: value.times.map((x, j) => (j === i ? e.target.value : x)) })}
+              />
+              {value.times.length > 1 && (
+                <button type="button" aria-label={h.removeTime} onClick={() => patch({ times: value.times.filter((_, j) => j !== i) })} className="grid h-9 w-9 place-items-center rounded-full text-muted hover:bg-surface-2 hover:text-rose">
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+          ))}
+          {value.times.length < MAX_REMINDER_TIMES && (
+            <button
+              type="button"
+              onClick={() => patch({ times: [...value.times, nextTime(value.times)] })}
+              className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-dashed border-line-strong px-3.5 text-sm font-medium text-muted hover:text-text"
+            >
+              <Plus className="h-4 w-4" />
+              {h.addTime}
+            </button>
+          )}
+        </div>
+      )}
+
+      {value.mode === "interval" && (
+        <div className="mt-4 grid grid-cols-3 gap-3 sm:max-w-md">
+          <Field label={h.every}>
+            <select className={input} value={value.every} onChange={(e) => patch({ every: Number(e.target.value) })}>
+              {Array.from({ length: 12 }, (_, i) => i + 1).map((n) => (
+                <option key={n} value={n}>
+                  {n} {h.hours(n)}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label={h.from}>
+            <input className={input} type="time" value={value.from} onChange={(e) => patch({ from: e.target.value })} />
+          </Field>
+          <Field label={h.to}>
+            <input className={input} type="time" value={value.to} onChange={(e) => patch({ to: e.target.value })} />
+          </Field>
+        </div>
+      )}
+
+      {error && <p className="mt-2 text-xs text-rose">{error}</p>}
+      {value.mode !== "off" && times.length > 0 && (
+        <p className="mt-3 text-xs text-subtle">
+          {h.reminderPreview(times.join(", "))} · {h.reminderNotificationsHint}
+        </p>
+      )}
+    </Section>
+  );
+}
+
+/** A sensible next time: 4 hours after the last one, within the day. */
+function nextTime(times: string[]) {
+  const last = times.filter(Boolean).sort().at(-1);
+  if (!last) return "09:00";
+  const [hh, mm] = last.split(":").map(Number);
+  return fromMinutes(Math.min(23 * 60 + 30, hh * 60 + mm + 4 * 60));
 }

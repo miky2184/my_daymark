@@ -159,6 +159,18 @@ encrypted end to end; nothing else leaves the NUC.
 
 The app log shows `[reminders] push reminders on` when the keys are loaded.
 
+A habit's reminders are set in the habit: fixed times (each tied to its slot when the counts
+match, e.g. teeth at 07:30 / 15:00 / 21:00) or every N hours in a window. They are skipped
+while you are on pace and stop once the habit is done.
+
+### iOS Shortcuts (POST /api/log)
+
+Settings → Shortcuts creates personal tokens (only their sha-256 is stored; they can only log
+progress). A shortcut calls `POST https://<your domain>/api/log` with
+`Authorization: Bearer <token>` and a JSON body such as `{"habit": "<id or name>", "amount": 250}`,
+and gets a plain-text answer to show as a notification. Nothing to configure on the server;
+requests are rate-limited per address. Revoke a token from the same page.
+
 ## 7b. Garmin Connect sync (optional)
 
 The "Sync Garmin" button on Today pulls steps and sleep for today and the two days before

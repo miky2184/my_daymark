@@ -1,16 +1,17 @@
 /**
  * Web Push reminders. Subscriptions are per device; a minute-by-minute loop (see
  * src/instrumentation.ts) sends, in each user's own time zone and language:
- *  - a habit's reminder at its time, if the habit is still open;
+ *  - a habit's reminders (fixed times or every N hours), only while it is behind (domain/reminders.ts);
  *  - the evening nudge listing what is still open;
  *  - "your summary is ready" on Monday (week) and on the 1st (month), at 09:00.
  * notification_log makes each of them fire at most once per day, even across restarts.
  */
 import { and, eq, isNotNull, isNull } from "drizzle-orm";
+import { reminderMinutes, reminderNeed, toMinutes, type ReminderNeed } from "@/lib/domain/reminders";
 import webpush from "web-push";
 import { periodStats } from "@/lib/domain/analytics";
 import { minutesIntoDay, todayIn, type ISODate } from "@/lib/domain/dates";
-import { isScheduled, scoreSeries, summarizeDay } from "@/lib/domain/scoring";
+import { isScheduled, logFor, scoreSeries, summarizeDay } from "@/lib/domain/scoring";
 import { previousPeriod } from "@/lib/domain/summary";
 import type { Habit } from "@/lib/domain/types";
 import { habits as habitsTable, notificationLog, pushSubscriptions, users, userSettings } from "@/lib/db/schema";
@@ -89,10 +90,6 @@ async function claim(db: DB, userId: string, key: string, date: ISODate) {
   return rows.length > 0;
 }
 
-const toMinutes = (hhmm: string) => {
-  const [h, m] = hhmm.split(":").map(Number);
-  return h * 60 + m;
-};
 const inWindow = (now: number, at: number) => now >= at && now < at + WINDOW_MIN;
 
 /** One pass over every user with at least one device subscribed. */
@@ -122,10 +119,10 @@ async function remindUser(db: DB, p: { id: string; timezone: string; locale: str
 
   // Cheap check first: most minutes nothing is due and no habit needs loading.
   const timed = await db
-    .select({ at: habitsTable.reminderTime })
+    .select({ reminder: habitsTable.reminder })
     .from(habitsTable)
-    .where(and(eq(habitsTable.userId, p.id), isNotNull(habitsTable.reminderTime), isNull(habitsTable.deletedAt)));
-  const habitDue = timed.some((h) => inWindow(minute, toMinutes(h.at!)));
+    .where(and(eq(habitsTable.userId, p.id), isNotNull(habitsTable.reminder), isNull(habitsTable.deletedAt)));
+  const habitDue = timed.some((h) => reminderMinutes(h.reminder).some((at) => inWindow(minute, at)));
   const eveningDue = !!p.evening && inWindow(minute, toMinutes(p.evening));
   const weekDue = p.summaryPush !== false && inWindow(minute, SUMMARY_AT) && new Date(`${today}T12:00:00Z`).getUTCDay() === 1;
   const monthDue = p.summaryPush !== false && inWindow(minute, SUMMARY_AT) && today.endsWith("-01");
@@ -137,10 +134,13 @@ async function remindUser(db: DB, p: { id: string; timezone: string; locale: str
   const open = day.perHabit.filter((x) => x.ratio < 1 && (x.habit.type !== "frequency" || isScheduled(x.habit, today)));
 
   for (const x of open) {
-    const at = x.habit.reminderTime;
-    if (!at || !inWindow(minute, toMinutes(at))) continue;
-    if (!(await claim(db, p.id, `habit:${x.habit.id}`, today))) continue;
-    await sendToUser(db, p.id, { title: x.habit.name, body: habitBody(x.habit, logs[today]?.[x.habit.id]?.value ?? 0, t, f), url: `/quick?habit=${x.habit.id}`, tag: `habit-${x.habit.id}` });
+    const mins = reminderMinutes(x.habit.reminder);
+    const index = mins.findIndex((at) => inWindow(minute, at));
+    if (index < 0) continue;
+    const need = reminderNeed(x.habit, logFor(logs, today, x.habit.id), index, mins.length);
+    if (!need) continue;
+    if (!(await claim(db, p.id, `habit:${x.habit.id}:${mins[index]}`, today))) continue;
+    await sendToUser(db, p.id, { title: x.habit.name, body: habitBody(x.habit, need, t, f, getMessages(l).habitForm.slotGroups), url: `/quick?habit=${x.habit.id}`, tag: `habit-${x.habit.id}` });
   }
 
   if (eveningDue && open.length && (await claim(db, p.id, "evening", today))) {
@@ -157,8 +157,16 @@ async function remindUser(db: DB, p: { id: string; timezone: string; locale: str
   }
 }
 
-function habitBody(h: Habit, value: number, t: ReturnType<typeof getMessages>["notifications"], f: ReturnType<typeof getFormat>) {
-  if (h.type === "quantity" || h.type === "duration") return t.progressBody(`${f.number(value)} / ${f.number(h.target)} ${h.unit}`.trim());
+/** Slot groups are structural keys ("Morning", "Evening", ""); only their labels are translated. */
+function groupLabel(key: string, g: ReturnType<typeof getMessages>["habitForm"]["slotGroups"]) {
+  return key === "Morning" ? g.morning : key === "Evening" ? g.evening : key ? key : g.anytime;
+}
+
+function habitBody(h: Habit, need: ReminderNeed, t: ReturnType<typeof getMessages>["notifications"], f: ReturnType<typeof getFormat>, groups: ReturnType<typeof getMessages>["habitForm"]["slotGroups"]) {
+  const progress = (value: number) => `${f.number(value)} / ${f.number(h.target)} ${h.unit}`.trim();
+  if (need.kind === "slot") return t.slotBody(need.group ? groupLabel(need.label, groups) : need.label);
+  if (need.kind === "pace") return t.paceBody(progress(need.value), `${f.number(need.expected)} ${h.unit}`.trim());
+  if (h.type === "quantity" || h.type === "duration" || (h.type === "counter" && !h.slots?.length)) return t.progressBody(progress(need.value));
   if (h.type === "avoidance") return t.avoidanceBody;
   return t.openBody;
 }

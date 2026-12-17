@@ -4,7 +4,7 @@ import { NextResponse, type NextRequest } from "next/server";
  * Optimistic gate only (cookie present?). Real authorization happens in the
  * Data Access Layer (requireUser / requireApiUser) on every request.
  */
-const PUBLIC = ["/login", "/api/health", "/manifest.webmanifest", "/sw.js", "/offline"];
+const PUBLIC = ["/login", "/api/health", "/api/log", "/manifest.webmanifest", "/sw.js", "/offline"];
 
 export function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;

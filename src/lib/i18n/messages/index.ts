@@ -7,7 +7,7 @@
  *   tracking.ts  today, tracking, dashboard, achievements, activity
  *   habits.ts    habits, habitForm, templates, categories, habitTypes
  *   library.ts   library, analytics
- *   engage.ts    notifications, reminders, quick, summary
+ *   engage.ts    notifications, reminders, quick, summary, shortcuts
  * Strings may be functions for plurals and interpolation; they never leave the process
  * that renders them (the client provider receives only the locale).
  */

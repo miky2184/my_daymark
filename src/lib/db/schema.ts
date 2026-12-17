@@ -6,6 +6,7 @@
  *  - daily_progress is a rebuildable aggregate carrying the day's snapshot.
  */
 import { sql } from "drizzle-orm";
+import type { HabitReminder } from "../domain/reminders";
 import {
   boolean,
   check,
@@ -143,8 +144,8 @@ export const habits = pgTable(
     sortOrder: integer("sort_order").notNull().default(0),
     linkedBookId: uuid("linked_book_id").references(() => books.id, { onDelete: "set null" }),
     templateKey: text("template_key"),
-    /** "HH:MM" local time: push a reminder if the habit is still open then; null = none. */
-    reminderTime: text("reminder_time"),
+    /** Push reminders (fixed times or every N hours), sent only while the habit is behind; null = none. */
+    reminder: jsonb("reminder").$type<HabitReminder>(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
@@ -327,4 +328,19 @@ export const notificationLog = pgTable(
     sentAt: timestamp("sent_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.key, t.localDate] })],
+);
+
+/** Personal tokens for iOS Shortcuts and similar: they can only log progress (POST /api/log). */
+export const apiTokens = pgTable(
+  "api_tokens",
+  {
+    id: uuid("id").primaryKey(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    /** sha-256 of the token; the token itself is shown once, on creation. */
+    tokenHash: text("token_hash").notNull(),
+    createdAt: createdAt(),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+  },
+  (t) => [uniqueIndex("api_tokens_token_hash_uq").on(t.tokenHash), index("api_tokens_user_idx").on(t.userId)],
 );

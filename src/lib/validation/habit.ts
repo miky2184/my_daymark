@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_REMINDER_TIMES, TIME_RE, toMinutes } from "@/lib/domain/reminders";
 import { getMessages, type Messages } from "@/lib/i18n/messages";
 
 const color = z.enum(["lime", "lagoon", "amber", "ember", "rose", "royal", "indigo", "violet"]);
@@ -11,6 +12,7 @@ const visual = z.enum(["water_bottle", "book", "steps_ring", "tooth_slots", "ski
  */
 export function habitSchema(t: Messages) {
   const e = t.habitForm.errors;
+  const hhmm = z.string().regex(TIME_RE, e.invalidTime);
   const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, e.invalidDate);
   const slot = z.object({
     key: z.string().trim().min(1).max(40).regex(/^[a-z0-9-]+$/),
@@ -35,7 +37,13 @@ export function habitSchema(t: Messages) {
       quickAdds: z.array(z.coerce.number().positive().max(100_000)).max(4).optional(),
       linkedBookId: z.string().uuid().nullable().optional(),
       templateKey: z.string().max(40).optional(),
-      reminderTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, e.invalidTime).nullable().optional(),
+      reminder: z
+        .discriminatedUnion("kind", [
+          z.object({ kind: z.literal("times"), times: z.array(hhmm).min(1, e.addTime).max(MAX_REMINDER_TIMES, e.tooManyTimes) }),
+          z.object({ kind: z.literal("interval"), every: z.coerce.number().int().min(1).max(12), from: hhmm, to: hhmm }),
+        ])
+        .nullable()
+        .optional(),
     })
     .superRefine((v, ctx) => {
       if (v.endDate && v.endDate < v.startDate) ctx.addIssue({ code: "custom", path: ["endDate"], message: e.endBeforeStart });
@@ -43,6 +51,10 @@ export function habitSchema(t: Messages) {
         ctx.addIssue({ code: "custom", path: ["slots"], message: e.addStep });
       if (v.type === "checklist" && v.slots?.length && v.target !== v.slots.length)
         ctx.addIssue({ code: "custom", path: ["target"], message: e.routineTarget });
+      if (v.reminder?.kind === "interval" && toMinutes(v.reminder.to) <= toMinutes(v.reminder.from))
+        ctx.addIssue({ code: "custom", path: ["reminder"], message: e.reminderRange });
+      if (v.reminder?.kind === "times" && new Set(v.reminder.times).size !== v.reminder.times.length)
+        ctx.addIssue({ code: "custom", path: ["reminder"], message: e.timesUnique });
       if (v.slots?.length && new Set(v.slots.map((s) => s.key)).size !== v.slots.length)
         ctx.addIssue({ code: "custom", path: ["slots"], message: e.stepsUnique });
     });
