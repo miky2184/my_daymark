@@ -12,7 +12,7 @@ import { useI18n } from "@/lib/i18n/client";
 import { habitAt, isLive, isScheduled, logFor, summarizeDay } from "@/lib/domain/scoring";
 
 export function TodayView() {
-  const { ready, state, selected, garminSync } = useAppStore();
+  const { ready, state, selected, wearableSync } = useAppStore();
   const { t } = useI18n();
   if (!ready) return <TodaySkeleton />;
 
@@ -32,10 +32,10 @@ export function TodayView() {
           title={t.today.dailyMarks}
           meta={t.today.completeOf(summary.perHabit.filter((p) => p.habit.type !== "frequency" && p.ratio >= 1).length, daily.length)}
           action={
-            state.garmin && (
-              <Button size="sm" variant="ghost" onClick={() => void garminSync.run()} disabled={garminSync.busy} aria-busy={garminSync.busy}>
-                <RefreshCw className={`size-4 ${garminSync.busy ? "animate-spin" : ""}`} aria-hidden />
-                {garminSync.busy ? t.tracking.garminSyncing : t.tracking.garminSync}
+            state.wearables.length > 0 && (
+              <Button size="sm" variant="ghost" onClick={() => void wearableSync.run()} disabled={wearableSync.busy} aria-busy={wearableSync.busy}>
+                <RefreshCw className={`size-4 ${wearableSync.busy ? "animate-spin" : ""}`} aria-hidden />
+                {wearableSync.busy ? t.tracking.wearSyncing : t.tracking.wearSync}
               </Button>
             )
           }

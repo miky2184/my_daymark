@@ -173,7 +173,7 @@ requests are rate-limited per address. Revoke a token from the same page.
 
 ## 7b. Garmin Connect sync (optional)
 
-The "Sync Garmin" button on Today pulls steps and sleep for today and the two days before
+The "Sync" button on Today pulls steps and sleep for today and the two days before
 into the habits that use the **steps ring** and **night sky** visuals. It goes through the
 `garmin` service (profile `garmin`, folder `garmin/`), built on the unofficial
 `python-garminconnect` library: it logs in with your Garmin account, is not endorsed by
@@ -197,10 +197,10 @@ Garmin and may stop working when Garmin changes its login.
 4. Check: `docker compose logs --tail 20 garmin`. A "login failed" line means wrong
    credentials, MFA needed (step 3) or Garmin blocking logins for a while.
 
-The app also syncs on its own: every `GARMIN_AUTO_SYNC_MINUTES` (default 30, minimum 15;
+The app also syncs on its own: every `WEARABLE_SYNC_MINUTES` (default 30, minimum 15;
 `0` leaves only the button), skipping 01:00–06:00 local time, and right before a steps or
 sleep reminder, so the reminder sees fresh data. Failures back off (up to 2 hours; a login or
-rate-limit error waits at least an hour), and `docker compose logs app | grep garmin` shows
+rate-limit error waits at least an hour), and `docker compose logs app | grep wearables` shows
 each automatic sync that changed something. An open app reloads its data when it comes back
 to the foreground after 5 minutes. The data is still only as fresh as the watch's last
 upload to Garmin Connect.
@@ -208,6 +208,44 @@ upload to Garmin Connect.
 The service publishes no port; only the app calls it, with `GARMIN_SYNC_TOKEN`.
 Turn it off by removing `garmin` from `COMPOSE_PROFILES` and running
 `docker compose up -d --remove-orphans`.
+
+## 7c. Google Health sync (Fitbit, Pixel Watch; optional)
+
+The same "Sync" button (and the background sync of 7b) also reads steps and sleep from the
+official Google Health API, read-only. With Garmin on the same account, **the higher value of
+the day wins** (you may wear either device; adding them would count steps twice); while one
+source is down, values only go up. Sleep is the main sleep that ends on that morning.
+
+1. Google Cloud Console, in an existing project or a new one:
+   - *APIs & Services → Library*: enable **Google Health API**.
+   - *Google Auth Platform → Data access*: add the scopes
+     `.../auth/googlehealth.activity_and_fitness.readonly`, `.../auth/googlehealth.sleep.readonly`
+     and (optional, for "last upload at") `.../auth/googlehealth.settings.readonly`.
+   - *Audience*: **In production** (in "Testing" Google expires the token after 7 days).
+     Unverified is fine for personal use: the consent page shows a warning you accept.
+   - *Clients → Create client → Desktop app* (e.g. "Daymark"); keep its ID and secret.
+2. The Google account needs a Google Health profile (set up in the Google Health app).
+3. On a machine with a browser (your Mac), in the repo:
+
+   ```bash
+   GOOGLE_HEALTH_CLIENT_ID=... npm run google-health:auth   # the secret is asked hidden
+   ```
+
+   Sign in, accept, and copy the printed `GOOGLE_HEALTH_REFRESH_TOKEN=...` line.
+4. In the NUC's `.env` (`chmod 600`):
+
+   ```bash
+   GOOGLE_HEALTH_CLIENT_ID=...
+   GOOGLE_HEALTH_CLIENT_SECRET=...
+   GOOGLE_HEALTH_REFRESH_TOKEN=...
+   GOOGLE_HEALTH_DAYMARK_EMAIL=...   # the Daymark login the data belongs to
+   ```
+
+   then `docker compose up -d`. No extra container: the app calls Google directly.
+5. Check: tap Sync on Today; `docker compose logs app | grep wearables` shows failures.
+   "Fitbit: sign-in failed" means the token was revoked or expired: run step 3 again.
+
+Revoke access any time at https://myaccount.google.com/permissions.
 
 ## 8. Security checklist
 

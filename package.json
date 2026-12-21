@@ -13,6 +13,7 @@
     "db:migrate": "tsx --env-file-if-exists=.env.local scripts/migrate.ts",
     "db:seed:demo": "tsx --env-file-if-exists=.env.local scripts/seed-demo.ts",
     "user:create": "tsx --env-file-if-exists=.env.local scripts/create-user.ts",
+    "google-health:auth": "tsx --env-file-if-exists=.env.local scripts/google-health-auth.ts",
     "db:local:start": "LC_ALL=C pg_ctl -D .data/pg -o \"-p 54329 -k /tmp -c listen_addresses=localhost\" -l .data/pg.log start",
     "db:local:stop": "pg_ctl -D .data/pg stop",
     "build:scripts": "esbuild scripts/migrate.ts scripts/create-user.ts --bundle --platform=node --target=node22 --format=esm --outdir=dist/scripts --out-extension:.js=.mjs --external:@node-rs/argon2 --banner:js=\"import{createRequire}from'module';const require=createRequire(import.meta.url);\" --log-level=warning",

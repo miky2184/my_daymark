@@ -4,7 +4,7 @@
  *  - a habit's reminders (fixed times or every N hours), only while it is behind (domain/reminders.ts);
  *  - the evening nudge listing what is still open;
  *  - "your summary is ready" on Monday (week) and on the 1st (month), at 09:00.
- * Before a steps or sleep reminder it syncs Garmin (if set up), so the reminder sees fresh data.
+ * Before a steps or sleep reminder it syncs Garmin/Google Health (if set up), so the reminder sees fresh data.
  * notification_log makes each of them fire at most once per day, even across restarts.
  */
 import { and, eq, isNotNull, isNull } from "drizzle-orm";
@@ -21,7 +21,7 @@ import { env } from "@/lib/env";
 import { normalizeLocale } from "@/lib/i18n/config";
 import { getFormat } from "@/lib/i18n/format";
 import { getMessages } from "@/lib/i18n/messages";
-import { metricOf, syncGarminIfStale } from "./garmin";
+import { metricOf, syncWearablesIfStale } from "./wearables";
 import { loadHabits } from "./habits";
 import { uuidv7 } from "./ids";
 import { loadLogs } from "./tracking";
@@ -132,16 +132,16 @@ async function remindUser(db: DB, p: { id: string; email: string; isDemo: boolea
   if (!habitDue && !eveningDue && !weekDue && !monthDue) return;
 
   const habits = (await loadHabits(db, p.id)).filter((h) => h.status === "active");
-  // A steps/sleep reminder judges fresh Garmin data, not the last sync's.
+  // A steps/sleep reminder judges fresh wearable data, not the last sync's.
   const fed = new Set(habits.filter((h) => metricOf(habitAt(h, today))).map((h) => h.id));
-  const garminDue = dueNow.filter((h) => fed.has(h.id));
-  if (garminDue.length) {
+  const wearableDue = dueNow.filter((h) => fed.has(h.id));
+  if (wearableDue.length) {
     const sent = await db
       .select({ key: notificationLog.key })
       .from(notificationLog)
       .where(and(eq(notificationLog.userId, p.id), eq(notificationLog.localDate, today)));
     const done = new Set(sent.map((r) => r.key));
-    if (garminDue.some((h) => !done.has(h.key))) await syncGarminIfStale(db, p, 5 * 60_000, now);
+    if (wearableDue.some((h) => !done.has(h.key))) await syncWearablesIfStale(db, p, 5 * 60_000, now);
   }
   const logs = await loadLogs(db, p, habits, today, monthDue ? 70 : 14);
   const day = summarizeDay(habits, logs, today);

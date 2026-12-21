@@ -17,8 +17,13 @@ const schema = z.object({
   /** Contact for push services: the app's https URL or a mailto: address. */
   VAPID_SUBJECT: z.string().default("mailto:daymark@localhost"),
   GARMIN_SERVICE_URL: z.string().url().default("http://garmin:8000"),
-  /** Background Garmin sync every N minutes (at least 15); 0 turns it off. */
-  GARMIN_AUTO_SYNC_MINUTES: z.coerce.number().int().min(0).max(720).default(30),
+  /** Google Health sync (optional, Fitbit/Pixel): OAuth "Desktop" client and the token from scripts/google-health-auth.ts. */
+  GOOGLE_HEALTH_CLIENT_ID: z.string().optional(),
+  GOOGLE_HEALTH_CLIENT_SECRET: z.string().optional(),
+  GOOGLE_HEALTH_REFRESH_TOKEN: z.string().optional(),
+  GOOGLE_HEALTH_DAYMARK_EMAIL: z.string().optional(),
+  /** Background wearable sync every N minutes (at least 15); 0 turns it off. */
+  WEARABLE_SYNC_MINUTES: z.coerce.number().int().min(0).max(720).default(30),
 });
 
 let cached: z.infer<typeof schema> | null = null;

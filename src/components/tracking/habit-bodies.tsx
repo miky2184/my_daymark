@@ -11,7 +11,7 @@ import { Shield } from "@/components/habits/visuals/shield";
 import { TickRing } from "@/components/habits/visuals/tick-ring";
 import { Tooth } from "@/components/habits/visuals/tooth";
 import { WaterBottle } from "@/components/habits/visuals/water-bottle";
-import { useAppStore } from "@/lib/client/store";
+import { useAppStore, WEARABLE_NAMES } from "@/lib/client/store";
 import { addDays, startOfWeek } from "@/lib/domain/dates";
 import { addedAmount } from "@/lib/domain/entries";
 import { habitStreak, logFor, periodCount } from "@/lib/domain/scoring";
@@ -247,7 +247,7 @@ function StepsBody({ habit, log, ratio, date }: HabitCardProps) {
           <p className="mt-1.5 text-xs text-muted">{t.tracking.kmWalked(f.number(log.value * 0.00075, { minimumFractionDigits: 1, maximumFractionDigits: 1 }))}</p>
         </div>
         <QuickButtons amounts={habit.quickAdds ?? []} unit="" color={color} onAdd={(n) => actions.addValue(habit.id, n, date)} />
-        <p className="text-[11px] text-subtle">{state.garmin ? t.tracking.garminSource : t.tracking.healthConnectLater}</p>
+        <p className="text-[11px] text-subtle">{state.wearables.length ? t.tracking.wearableSource(t.tracking.wearList(state.wearables.map((w) => WEARABLE_NAMES[w])), state.wearables.length > 1) : t.tracking.healthConnectLater}</p>
       </div>
     </div>
   );

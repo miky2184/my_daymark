@@ -4,7 +4,8 @@ import type { Book, Category, DayLogs, Habit } from "@/lib/domain/types";
 import { books } from "@/lib/db/schema";
 import type { DB } from "@/lib/db/types";
 import { countCompletedBooks, loadEarned, syncAchievements } from "./achievements";
-import { garminEnabledFor } from "./garmin";
+import { wearableSourcesFor } from "./wearables";
+import type { WearableSource } from "./wearables-types";
 import { listCategories, loadHabits } from "./habits";
 import { loadLogs, toBook } from "./tracking";
 import type { PublicUser } from "./users";
@@ -23,8 +24,8 @@ export interface AppData {
   /** Achievement key → unlock time (permanent). */
   achievements: Record<string, string>;
   booksCompleted: number;
-  /** Garmin sync available for this account (optional: older offline snapshots lack it). */
-  garmin?: boolean;
+  /** Wearable sources bound to this account (optional: older offline snapshots lack it). */
+  wearables?: WearableSource[];
 }
 
 export async function loadAppData(db: DB, user: PublicUser, today: ISODate, now = new Date()): Promise<AppData> {
@@ -51,6 +52,6 @@ export async function loadAppData(db: DB, user: PublicUser, today: ISODate, now 
     books: bookRows.map(toBook),
     achievements: earned,
     booksCompleted,
-    garmin: garminEnabledFor(user),
+    wearables: wearableSourcesFor(user),
   };
 }

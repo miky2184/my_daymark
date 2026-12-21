@@ -20,6 +20,7 @@ import { habitAt } from "@/lib/domain/scoring";
 import { emptyLog, type Book, type Category, type DayLogs, type EntryKind, type Habit, type ProgressEntry } from "@/lib/domain/types";
 import { useI18n } from "@/lib/i18n/client";
 import type { AppData } from "@/lib/services/app-data";
+import type { WearableSource } from "@/lib/services/wearables-types";
 import { outboxAdd, outboxLoad, outboxRemove, snapshotLoad, snapshotSave } from "./offline-db";
 
 interface Toast {
@@ -47,8 +48,8 @@ interface StoreValue {
     timezone: string;
     achievements: Record<string, string>;
     booksCompleted: number;
-    /** The Garmin "Sync" button is available for this account. */
-    garmin: boolean;
+    /** Wearable sources bound to this account (the "Sync" button shows when any). */
+    wearables: WearableSource[];
   };
   /** Named at render time from the message catalogue by key (UI language). */
   celebration: { key: string; more: number } | null;
@@ -57,8 +58,8 @@ interface StoreValue {
   toast: Toast | null;
   dismissToast: () => void;
   sync: { status: SyncStatus; pending: number };
-  /** Pull steps and sleep from Garmin Connect (last few days). */
-  garminSync: { busy: boolean; run: () => Promise<void> };
+  /** Pull steps and sleep from Garmin and/or Google Health (last few days). */
+  wearableSync: { busy: boolean; run: () => Promise<void> };
   actions: {
     addValue: (habitId: string, amount: number, date?: ISODate) => void;
     /** Replaces the day's value (e.g. hours slept last night) instead of adding to it. */
@@ -70,6 +71,9 @@ interface StoreValue {
 }
 
 const StoreContext = createContext<StoreValue | null>(null);
+
+/** Device names as people know them; Google Health data comes from a Fitbit. */
+export const WEARABLE_NAMES: Record<WearableSource, string> = { garmin: "Garmin", google: "Fitbit" };
 
 /** Server data older than this is reloaded when the app comes back to the foreground. */
 const STALE_MS = 5 * 60_000;
@@ -190,36 +194,42 @@ export function AppStoreProvider({ initial, children }: { initial: AppData; chil
     [celebrate],
   );
 
-  const [garminBusy, setGarminBusy] = useState(false);
-  const runGarmin = useCallback(async () => {
-    if (garminBusy) return;
-    setGarminBusy(true);
+  const [wearBusy, setWearBusy] = useState(false);
+  const runWearables = useCallback(async () => {
+    if (wearBusy) return;
+    setWearBusy(true);
+    const problem = (source: WearableSource | null | undefined, code?: string) => {
+      const name = source ? WEARABLE_NAMES[source] : t.tracking.wearList(Object.values(WEARABLE_NAMES));
+      return code === "auth" ? t.tracking.wearAuth(name) : code === "rate_limited" ? t.tracking.wearRateLimited : t.tracking.wearUnreachable(name);
+    };
     try {
-      const res = await fetch("/api/garmin/sync", { method: "POST" });
+      const res = await fetch("/api/wearables/sync", { method: "POST" });
       if (res.status === 401) {
         router.push("/login");
         return;
       }
-      const data = (await res.json().catch(() => null)) as (SyncResponse & { updated: number; lastSync?: string | null; error?: string }) | null;
+      const data = (await res.json().catch(() => null)) as
+        | (SyncResponse & { updated: number; lastSync?: Partial<Record<WearableSource, string | null>>; failed?: { source: WearableSource; code: string }[]; error?: string; source?: WearableSource | null })
+        | null;
       if (!res.ok || !data) {
-        const code = data?.error;
-        showToast(code === "auth" ? t.tracking.garminAuth : code === "rate_limited" ? t.tracking.garminRateLimited : t.tracking.garminUnreachable, { tone: "error" });
+        showToast(problem(data?.source, data?.error), { tone: "error" });
         return;
       }
       applyServer(data);
-      showToast(
-        data.updated
-          ? t.tracking.garminSynced(data.updated)
-          : data.lastSync
-            ? t.tracking.garminUpToDateAt(f.dateTime(data.lastSync, { hour: "2-digit", minute: "2-digit", ...(data.lastSync.slice(0, 10) < today ? { day: "numeric", month: "short" } : {}) }))
-            : t.tracking.garminUpToDate,
-      );
+      let message = data.updated ? t.tracking.wearSynced(data.updated) : t.tracking.wearUpToDate;
+      const uploads = Object.entries(data.lastSync ?? {})
+        .filter((e): e is [WearableSource, string] => !!e[1])
+        .map(([source, at]) => t.tracking.wearUploadAt(WEARABLE_NAMES[source], f.dateTime(at, { hour: "2-digit", minute: "2-digit", ...(at.slice(0, 10) < today ? { day: "numeric", month: "short" } : {}) })));
+      // "The watch last uploaded at 10:53" explains a count that did not move.
+      if (!data.updated && uploads.length) message += t.tracking.wearLastUpload(t.tracking.wearList(uploads));
+      for (const x of data.failed ?? []) message += ` ${problem(x.source, x.code)}`;
+      showToast(message, data.failed?.length ? { tone: "error" } : undefined);
     } catch {
-      showToast(t.tracking.garminUnreachable, { tone: "error" });
+      showToast(problem(null), { tone: "error" });
     } finally {
-      setGarminBusy(false);
+      setWearBusy(false);
     }
-  }, [garminBusy, router, showToast, applyServer, t, f, today]);
+  }, [wearBusy, router, showToast, applyServer, t, f, today]);
 
   const flush = useCallback(async () => {
     if (inflight.current) return;
@@ -424,7 +434,7 @@ export function AppStoreProvider({ initial, children }: { initial: AppData; chil
         timezone,
         achievements: earned,
         booksCompleted: source.booksCompleted ?? 0,
-        garmin: source.garmin ?? false,
+        wearables: source.wearables ?? [],
       },
       celebration,
       dismissCelebration: () => setCelebration(null),
@@ -432,10 +442,10 @@ export function AppStoreProvider({ initial, children }: { initial: AppData; chil
       toast,
       dismissToast: () => setToast(null),
       sync: { status, pending: pending.length },
-      garminSync: { busy: garminBusy, run: runGarmin },
+      wearableSync: { busy: wearBusy, run: runWearables },
       actions,
     }),
-    [source, today, timezone, nowMinute, selected, logs, books, earned, celebration, toast, status, pending.length, garminBusy, runGarmin, actions],
+    [source, today, timezone, nowMinute, selected, logs, books, earned, celebration, toast, status, pending.length, wearBusy, runWearables, actions],
   );
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
