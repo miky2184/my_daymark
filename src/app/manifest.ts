@@ -5,7 +5,7 @@ import { requestLocale } from "@/lib/i18n/server";
 /** Shortcut labels follow the language cookie (or Accept-Language) of whoever installs the app. */
 export default async function manifest(): Promise<MetadataRoute.Manifest> {
   const t = getMessages(await requestLocale());
-  const icon = [{ src: "/brand/icon-192.png", sizes: "192x192" }];
+  const icon = [{ src: "/brand/v2/icon-192.png", sizes: "192x192" }];
   return {
     id: "/",
     name: "My Daymark",
@@ -19,9 +19,9 @@ export default async function manifest(): Promise<MetadataRoute.Manifest> {
     theme_color: "#f5f7fb",
     categories: ["health", "lifestyle", "productivity"],
     icons: [
-      { src: "/brand/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
-      { src: "/brand/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
-      { src: "/brand/icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+      { src: "/brand/v2/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
+      { src: "/brand/v2/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+      { src: "/brand/v2/icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
     ],
     // Long-press the app icon: log in one tap without going through Today.
     shortcuts: [

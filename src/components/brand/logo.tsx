@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 export function LogoMark({ size = 36, className }: { size?: number; className?: string }) {
   return (
     <Image
-      src="/brand/mark.png"
+      src="/brand/v2/mark.png"
       alt="My Daymark"
       width={size}
       height={size}

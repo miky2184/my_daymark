@@ -12,8 +12,8 @@ export const metadata: Metadata = {
   description: "Make every day count. Habits, progress, consistency.",
   applicationName: "My Daymark",
   icons: {
-    icon: [{ url: "/brand/icon-32.png", sizes: "32x32" }, { url: "/brand/icon-192.png", sizes: "192x192" }],
-    apple: "/brand/icon-180.png",
+    icon: [{ url: "/brand/v2/icon-32.png", sizes: "32x32" }, { url: "/brand/v2/icon-192.png", sizes: "192x192" }],
+    apple: "/brand/v2/icon-180.png",
   },
   appleWebApp: { capable: true, title: "Daymark", statusBarStyle: "default" },
 };

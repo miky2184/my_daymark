@@ -9,10 +9,10 @@
  *    (message CLEAR_USER_DATA) and never shared across origins.
  *  - Web Push: shows reminders; a tap opens (or focuses) the page they point to.
  */
-const VERSION = "v3";
+const VERSION = "v4";
 const STATIC_CACHE = `daymark-static-${VERSION}`;
 const PAGE_CACHE = `daymark-pages-${VERSION}`;
-const PRECACHE = ["/offline", "/brand/icon-192.png", "/brand/mark.png"];
+const PRECACHE = ["/offline", "/brand/v2/icon-192.png", "/brand/v2/mark.png"];
 const APP_PAGES = /^\/(today|dashboard|habits(\/[^/]+(\/edit)?)?|analytics|summary|quick|library|settings)$/;
 const STATIC_MAX = 300;
 
@@ -118,8 +118,8 @@ self.addEventListener("push", (event) => {
     self.registration.showNotification(data.title || "My Daymark", {
       body: data.body || "",
       tag: data.tag || undefined,
-      icon: "/brand/icon-192.png",
-      badge: "/brand/badge-96.png",
+      icon: "/brand/v2/icon-192.png",
+      badge: "/brand/v2/badge-96.png",
       data: { url },
     }),
   );
