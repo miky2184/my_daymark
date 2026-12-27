@@ -11,7 +11,7 @@ import {
   categoryLabel, HABIT_TEMPLATES, HABIT_TYPES, ICON_CHOICES, localizeTemplate, VISUALS_BY_TYPE, weekdayDate, type HabitTemplate,
 } from "@/lib/domain/templates";
 import { MAX_REMINDER_TIMES, fromMinutes, reminderMinutes, type HabitReminder } from "@/lib/domain/reminders";
-import { BRAND_HEX, type BrandColor, type DayLog, type Habit, type HabitType, type HabitVisual, type Slot } from "@/lib/domain/types";
+import { BRAND_HEX, WEARABLE_ACTIVITIES, type BrandColor, type DayLog, type Habit, type HabitType, type HabitVisual, type Slot, type WearableActivity } from "@/lib/domain/types";
 import { useI18n } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils";
 
@@ -42,6 +42,7 @@ interface FormValues {
   linkedBookId: string | null;
   templateKey?: string;
   reminder: ReminderValues;
+  wearableActivity: WearableActivity | null;
 }
 
 interface ReminderValues {
@@ -71,6 +72,7 @@ function fromHabit(h: Habit): FormValues {
     target: h.target, unit: h.unit, icon: h.icon, color: h.color, startDate: h.startDate, endDate: h.endDate ?? "",
     weekdays: h.weekdays ?? [], slots: h.slots ?? [], quickAdds: h.quickAdds ?? [], linkedBookId: h.linkedBookId ?? null,
     reminder: reminderValues(h.reminder),
+    wearableActivity: h.wearableActivity ?? null,
   };
 }
 
@@ -85,6 +87,7 @@ export function HabitForm({ habit }: { habit?: Habit }) {
       : {
           name: "", description: "", categoryId: state.categories[0]?.id ?? null, type: "boolean", visual: "ring", target: 1, unit: "",
           icon: "Sparkles", color: "royal", startDate: today, endDate: "", weekdays: [], slots: [], quickAdds: [], linkedBookId: null, reminder: REMINDER_DEFAULTS,
+          wearableActivity: null,
         },
   );
   const [applyFrom, setApplyFrom] = useState<"today" | "tomorrow">("today");
@@ -102,6 +105,7 @@ export function HabitForm({ habit }: { habit?: Habit }) {
       unit: text.unit, icon: tpl.icon, color: tpl.color, startDate: values.startDate, endDate: "", weekdays: tpl.weekdays ?? [], slots: text.slots ?? [],
       quickAdds: tpl.quickAdds ?? [], linkedBookId: tpl.visual === "book" ? (state.books.find((b) => b.status === "reading")?.id ?? null) : null, templateKey: tpl.key,
       reminder: values.reminder,
+      wearableActivity: values.wearableActivity,
     });
   };
 
@@ -134,6 +138,7 @@ export function HabitForm({ habit }: { habit?: Habit }) {
       endDate: values.endDate || null,
       reminder: reminderPayload(values.reminder),
       linkedBookId: values.visual === "book" ? values.linkedBookId : null,
+      wearableActivity: values.type === "boolean" || values.type === "frequency" ? values.wearableActivity : null,
     };
   };
 
@@ -317,6 +322,24 @@ export function HabitForm({ habit }: { habit?: Habit }) {
             </Field>
           </div>
         </Section>
+
+        {state.wearables.includes("garmin") && (values.type === "boolean" || values.type === "frequency") && (
+          <Section title={t.habitForm.activity} hint={t.habitForm.activityHint}>
+            <select
+              className={input}
+              aria-label={t.habitForm.activity}
+              value={values.wearableActivity ?? ""}
+              onChange={(e) => set("wearableActivity", (e.target.value || null) as WearableActivity | null)}
+            >
+              <option value="">{t.habitForm.activityNone}</option>
+              {WEARABLE_ACTIVITIES.map((a) => (
+                <option key={a} value={a}>
+                  {t.habitForm.activities[a]}
+                </option>
+              ))}
+            </select>
+          </Section>
+        )}
 
         <ReminderSection
           value={values.reminder}

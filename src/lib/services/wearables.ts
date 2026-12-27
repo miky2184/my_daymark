@@ -18,7 +18,8 @@ import { syncAchievements } from "./achievements";
 import { loadHabits } from "./habits";
 import { uuidv7 } from "./ids";
 import { recordEntries, type SyncResult } from "./tracking";
-import { fetchGarminDays, garminConfigured } from "./wearables-garmin";
+import { upsertGarminWeights, wantsGarminWeight } from "./goals";
+import { fetchGarminActivities, fetchGarminDays, fetchGarminWeights, garminConfigured } from "./wearables-garmin";
 import { fetchGoogleDays, googleConfigured } from "./wearables-google";
 import { WearableError, type WearableDay, type WearableErrorCode, type WearableSource } from "./wearables-types";
 
@@ -86,41 +87,68 @@ export async function syncWearables(db: DB, user: SyncUser, today: ISODate, opts
       .map((h) => ({ habit: h, date, metric: metricOf(habitAt(h, date)) }))
       .filter((x): x is { habit: Habit; date: ISODate; metric: "steps" | "sleep" } => x.metric !== null),
   );
-  if (!targets.length) return empty;
+  // Garmin only: habits ticked by an activity (e.g. swimming), and weight goals fed by the scale.
+  const garminOn = sources.includes("garmin");
+  const activityTargets = garminOn
+    ? dates.flatMap((date) => habits.filter((h) => h.wearableActivity && isLive(h, date) && ["boolean", "frequency"].includes(habitAt(h, date).type)).map((habit) => ({ habit, date })))
+    : [];
+  const wantWeight = garminOn && (await wantsGarminWeight(db, user.id));
+  if (!targets.length && !activityTargets.length && !wantWeight) return empty;
 
-  const wanted = [...new Set(targets.map((t) => t.date))];
-  const metrics = new Set(targets.map((t) => t.metric));
-  const settled = await Promise.allSettled(
-    sources.map(async (source) => ({ source, ...(source === "garmin" ? await fetchGarminDays(wanted) : await fetchGoogleDays(wanted, metrics)) })),
-  );
+  const state = sourceState();
   const ok: { source: WearableSource; days: Map<ISODate, WearableDay>; lastSync: string | null }[] = [];
   const failed: WearableSyncResult["failed"] = [];
-  const state = sourceState();
-  settled.forEach((r, i) => {
-    const source = sources[i];
-    const key = `${user.id}:${source}`;
-    if (r.status === "fulfilled") {
-      ok.push(r.value);
-      state.set(key, { at: now.getTime(), failures: 0 });
-      return;
-    }
-    const code: WearableErrorCode = r.reason instanceof WearableError ? r.reason.code : "unreachable";
-    if (!(r.reason instanceof WearableError)) console.error(`[wearables] ${source} failed`, r.reason);
-    const prev = state.get(key);
-    state.set(key, { at: now.getTime(), failures: (prev?.failures ?? 0) + (code === "auth" || code === "rate_limited" ? 5 : 1) });
+  const succeeded = (source: WearableSource) => state.set(`${user.id}:${source}`, { at: now.getTime(), failures: 0 });
+  const failure = (source: WearableSource, reason: unknown) => {
+    const code: WearableErrorCode = reason instanceof WearableError ? reason.code : "unreachable";
+    if (!(reason instanceof WearableError)) console.error(`[wearables] ${source} failed`, reason);
+    if (failed.some((f) => f.source === source)) return;
+    const prev = state.get(`${user.id}:${source}`);
+    state.set(`${user.id}:${source}`, { at: now.getTime(), failures: (prev?.failures ?? 0) + (code === "auth" || code === "rate_limited" ? 5 : 1) });
     failed.push({ source, code });
-  });
-  if (!ok.length) throw new WearableError(failed[0].source, failed[0].code);
+  };
 
-  const current = await db
-    .select({ habitId: dailyProgress.habitId, date: dailyProgress.localDate, value: dailyProgress.value })
-    .from(dailyProgress)
-    .where(and(eq(dailyProgress.userId, user.id), inArray(dailyProgress.habitId, [...new Set(targets.map((t) => t.habit.id))]), inArray(dailyProgress.localDate, dates)));
+  if (targets.length) {
+    const wanted = [...new Set(targets.map((t) => t.date))];
+    const metrics = new Set(targets.map((t) => t.metric));
+    const settled = await Promise.allSettled(
+      sources.map(async (source) => ({ source, ...(source === "garmin" ? await fetchGarminDays(wanted) : await fetchGoogleDays(wanted, metrics)) })),
+    );
+    settled.forEach((r, i) => {
+      if (r.status === "fulfilled") {
+        ok.push(r.value);
+        succeeded(sources[i]);
+      } else failure(sources[i], r.reason);
+    });
+  }
+
+  let weights = 0;
+  let activities: { date: ISODate; group: string }[] = [];
+  let extrasOk = false;
+  if ((activityTargets.length || wantWeight) && !failed.some((f) => f.source === "garmin")) {
+    try {
+      if (wantWeight) weights = await upsertGarminWeights(db, user.id, await fetchGarminWeights(addDays(today, -6), today));
+      if (activityTargets.length) activities = await fetchGarminActivities(dates.at(-1)!, today);
+      extrasOk = true;
+      succeeded("garmin");
+    } catch (e) {
+      failure("garmin", e);
+    }
+  }
+  if (!ok.length && !extrasOk) throw new WearableError(failed[0]?.source ?? null, failed[0]?.code ?? "unreachable");
+
+  const habitIds = [...new Set([...targets, ...activityTargets].map((t) => t.habit.id))];
+  const current = habitIds.length
+    ? await db
+        .select({ habitId: dailyProgress.habitId, date: dailyProgress.localDate, value: dailyProgress.value })
+        .from(dailyProgress)
+        .where(and(eq(dailyProgress.userId, user.id), inArray(dailyProgress.habitId, habitIds), inArray(dailyProgress.localDate, dates)))
+    : [];
   const valueOf = new Map(current.map((r) => [`${r.habitId}|${r.date}`, Number(r.value)]));
 
   const occurredAt = now.toISOString();
   const entries: ProgressEntry[] = [];
-  for (const { habit, date, metric } of targets) {
+  for (const { habit, date, metric } of ok.length ? targets : []) {
     const values = ok
       .map(({ days }) => {
         const d = days.get(date);
@@ -136,11 +164,19 @@ export async function syncWearables(db: DB, user: SyncUser, today: ISODate, opts
     if (failed.length && cur != null && value < cur) continue;
     entries.push({ id: uuidv7(), habitId: habit.id, localDate: date, occurredAt, kind: "set", value });
   }
-  const lastSync = Object.fromEntries(ok.map((r) => [r.source, r.lastSync]));
-  if (!entries.length) return { ...empty, lastSync, failed };
+  // An activity ticks the day; never unticks it (a deleted activity leaves the tick to the user).
+  const done = new Set(activities.map((a) => `${a.group}|${a.date}`));
+  for (const { habit, date } of activityTargets) {
+    if (!done.has(`${habit.wearableActivity}|${date}`) || (valueOf.get(`${habit.id}|${date}`) ?? 0) >= 1) continue;
+    entries.push({ id: uuidv7(), habitId: habit.id, localDate: date, occurredAt, kind: "check", value: 1 });
+  }
 
-  const result = await recordEntries(db, user, entries, { today, source: ok.map((r) => r.source).join("+") });
-  return { ...result, updated: result.accepted.length, lastSync, failed };
+  const lastSync = Object.fromEntries(ok.map((r) => [r.source, r.lastSync]));
+  if (!entries.length) return { ...empty, updated: weights, lastSync, failed };
+
+  const used = [...new Set([...ok.map((r) => r.source), ...(extrasOk ? (["garmin"] as const) : [])])];
+  const result = await recordEntries(db, user, entries, { today, source: used.join("+") });
+  return { ...result, updated: result.accepted.length + weights, lastSync, failed };
 }
 
 /* ------------------------------------------------------------------ automatic sync */

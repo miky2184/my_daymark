@@ -29,6 +29,13 @@
       "when": 1797497268763,
       "tag": "0003_drop_reminder_time",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798385750878,
+      "tag": "0004_goals",
+      "breakpoints": true
     }
   ]
 }

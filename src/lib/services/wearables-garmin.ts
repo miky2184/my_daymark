@@ -51,3 +51,34 @@ export async function fetchGarminDays(dates: ISODate[]): Promise<{ days: Map<ISO
   }
   return { days, lastSync };
 }
+
+async function bridge<T>(path: string): Promise<T> {
+  const e = env();
+  let res: Response;
+  try {
+    res = await fetch(`${e.GARMIN_SERVICE_URL}${path}`, { headers: { authorization: `Bearer ${e.GARMIN_SYNC_TOKEN}` }, cache: "no-store", signal: AbortSignal.timeout(30_000) });
+  } catch {
+    throw new WearableError("garmin", "unreachable");
+  }
+  if (res.status === 429) throw new WearableError("garmin", "rate_limited");
+  if (res.status === 502) {
+    const body = (await res.json().catch(() => null)) as { error?: string } | null;
+    throw new WearableError("garmin", body?.error === "auth" ? "auth" : "unreachable");
+  }
+  // An older bridge without the endpoint: treat as "nothing there" rather than an outage.
+  if (res.status === 404) return {} as T;
+  if (!res.ok) throw new WearableError("garmin", "unreachable");
+  return (await res.json()) as T;
+}
+
+/** The day's last weigh-in (Garmin scale or typed in Garmin Connect), in kg. */
+export async function fetchGarminWeights(from: ISODate, to: ISODate): Promise<{ date: ISODate; kg: number }[]> {
+  const r = await bridge<{ weights?: { date: ISODate; kg: number }[] }>(`/weight?from=${from}&to=${to}`);
+  return r.weights ?? [];
+}
+
+/** Activities by local start date, grouped (swimming, running, ...). */
+export async function fetchGarminActivities(from: ISODate, to: ISODate): Promise<{ date: ISODate; group: string }[]> {
+  const r = await bridge<{ activities?: { date: ISODate; group: string }[] }>(`/activities?from=${from}&to=${to}`);
+  return r.activities ?? [];
+}

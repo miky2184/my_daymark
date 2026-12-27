@@ -44,6 +44,10 @@ export type HabitVisual =
 
 export type HabitStatus = "active" | "paused" | "archived";
 
+/** Garmin activity groups that can tick a habit by themselves (see services/wearables.ts). */
+export const WEARABLE_ACTIVITIES = ["swimming", "running", "cycling", "walking", "hiking", "strength"] as const;
+export type WearableActivity = (typeof WEARABLE_ACTIVITIES)[number];
+
 export interface Category {
   id: string;
   /** As stored. Show it with `categoryLabel(c, t)` so system categories follow the UI language. */
@@ -109,6 +113,8 @@ export interface Habit {
   endDate?: ISODate | null;
   /** Push reminders; sent only while the habit is behind (see domain/reminders.ts). */
   reminder?: HabitReminder | null;
+  /** Ticked when Garmin records an activity of this group that day (boolean and frequency habits). */
+  wearableActivity?: WearableActivity | null;
   categoryName?: string;
   sortOrder?: number;
   versions?: HabitVersion[];

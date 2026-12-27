@@ -205,6 +205,16 @@ each automatic sync that changed something. An open app reloads its data when it
 to the foreground after 5 minutes. The data is still only as fresh as the watch's last
 upload to Garmin Connect.
 
+Two more things come from Garmin only, through the same service and sync:
+
+- **Activities.** A yes/no or times-a-week habit can be tied to a Garmin activity in its
+  form ("Ticked by a Garmin activity": swimming, running, cycling, walking, hiking,
+  strength). A recorded activity of that kind ticks the habit on its day; ticks are never
+  removed by the sync. Activities come from `GET /activities?from&to`.
+- **Weigh-ins.** A goal of the "reach a value" kind with readings from the **Garmin
+  scale** gets the day's latest weigh-in (last 7 days at each sync) from
+  `GET /weight?from&to`. Typed readings stay next to them.
+
 The service publishes no port; only the app calls it, with `GARMIN_SYNC_TOKEN`.
 Turn it off by removing `garmin` from `COMPOSE_PROFILES` and running
 `docker compose up -d --remove-orphans`.

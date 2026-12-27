@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { MAX_REMINDER_TIMES, TIME_RE, toMinutes } from "@/lib/domain/reminders";
+import { WEARABLE_ACTIVITIES } from "@/lib/domain/types";
 import { getMessages, type Messages } from "@/lib/i18n/messages";
 
 const color = z.enum(["lime", "lagoon", "amber", "ember", "rose", "royal", "indigo", "violet"]);
@@ -44,6 +45,7 @@ export function habitSchema(t: Messages) {
         ])
         .nullable()
         .optional(),
+      wearableActivity: z.enum(WEARABLE_ACTIVITIES).nullable().optional(),
     })
     .superRefine((v, ctx) => {
       if (v.endDate && v.endDate < v.startDate) ctx.addIssue({ code: "custom", path: ["endDate"], message: e.endBeforeStart });

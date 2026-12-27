@@ -120,6 +120,10 @@ export const en = {
     endDate: "End date (optional)",
     reminders: "Reminders",
     reminderModes: { off: "None", times: "At set times", interval: "Every few hours" },
+    activity: "Garmin activity",
+    activityHint: "Ticked by itself on the days the watch records this activity.",
+    activityNone: "None: I tick it myself",
+    activities: { swimming: "Swimming", running: "Running", cycling: "Cycling", walking: "Walking", hiking: "Hiking", strength: "Strength / gym" },
     reminderOffHint: "No notifications for this habit.",
     reminderTimesHint: (slots: number) =>
       slots > 1
@@ -403,6 +407,10 @@ export const it: typeof en = {
     endDate: "Data di fine (facoltativa)",
     reminders: "Promemoria",
     reminderModes: { off: "Nessuno", times: "A orari fissi", interval: "Ogni tot ore" },
+    activity: "Attività Garmin",
+    activityHint: "Si spunta da sola nei giorni in cui l'orologio registra questa attività.",
+    activityNone: "Nessuna: la spunto io",
+    activities: { swimming: "Nuoto", running: "Corsa", cycling: "Bici", walking: "Camminata", hiking: "Escursione", strength: "Forza / palestra" },
     reminderOffHint: "Nessuna notifica per questa abitudine.",
     reminderTimesHint: (slots: number) =>
       slots > 1

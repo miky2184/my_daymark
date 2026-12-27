@@ -16,7 +16,8 @@ export function BottomNav() {
     >
       <ul className="mx-auto grid max-w-md grid-cols-5">
         {MOBILE_NAV.map(({ href, label, Icon }) => {
-          const active = pathname.startsWith(href);
+          // Goals live under the Habits tab on phones (switch pills at the top of both pages).
+          const active = pathname.startsWith(href) || (href === "/habits" && pathname.startsWith("/goals"));
           return (
             <li key={href}>
               <Link

@@ -9,7 +9,7 @@ import type { HabitReminder } from "@/lib/domain/reminders";
 import { DEFAULT_CATEGORIES, systemCategoryKey } from "@/lib/domain/templates";
 import { LOCALES, type Locale } from "@/lib/i18n/config";
 import { getMessages } from "@/lib/i18n/messages";
-import type { BrandColor, Category, Habit, HabitType, HabitVersion, HabitVisual, Slot } from "@/lib/domain/types";
+import type { BrandColor, Category, Habit, HabitType, HabitVersion, HabitVisual, Slot, WearableActivity } from "@/lib/domain/types";
 import type { HabitInput } from "@/lib/validation/habit";
 import { categories, dailyProgress, habitPauses, habitSchedules, habits, habitVersions } from "@/lib/db/schema";
 import type { DB } from "@/lib/db/types";
@@ -22,6 +22,11 @@ export class NotFoundError extends Error {
     super(message);
     this.entity = entity;
   }
+}
+
+/** Only "done / times a week" habits can be ticked by an activity. */
+function activityOf(input: HabitInput): WearableActivity | null {
+  return input.type === "boolean" || input.type === "frequency" ? (input.wearableActivity ?? null) : null;
 }
 
 /** Fixed times sorted, so "the k-th reminder" always means the k-th time of the day. */
@@ -115,6 +120,7 @@ export async function loadHabits(db: DB, userId: string): Promise<Habit[]> {
       sortOrder: h.sortOrder,
       linkedBookId: h.linkedBookId,
       reminder: h.reminder ?? null,
+      wearableActivity: (h.wearableActivity as WearableActivity | null) ?? null,
       type: current?.type ?? "boolean",
       visual: current?.visual ?? "ring",
       target: current?.target ?? 1,
@@ -202,6 +208,7 @@ export async function createHabit(db: DB, userId: string, input: HabitInput): Pr
       linkedBookId: input.linkedBookId ?? null,
       templateKey: input.templateKey ?? null,
       reminder: normalizeReminder(input.reminder),
+      wearableActivity: activityOf(input),
     });
     await insertVersion(tx, id, input.startDate, input);
     return id;
@@ -241,6 +248,7 @@ export async function updateHabit(db: DB, userId: string, habitId: string, input
         endDate: input.endDate ?? null,
         linkedBookId: input.linkedBookId ?? null,
         reminder: normalizeReminder(input.reminder),
+        wearableActivity: activityOf(input),
         updatedAt: new Date(),
       })
       .where(and(eq(habits.id, habitId), eq(habits.userId, userId)));

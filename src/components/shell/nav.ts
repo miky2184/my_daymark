@@ -1,4 +1,4 @@
-import { CalendarCheck2, CalendarRange, ChartLine, LayoutDashboard, LibraryBig, ListChecks, Settings, UserRound, type LucideIcon } from "lucide-react";
+import { CalendarCheck2, CalendarRange, ChartLine, Goal, LayoutDashboard, LibraryBig, ListChecks, Settings, UserRound, type LucideIcon } from "lucide-react";
 import type { Messages } from "@/lib/i18n/messages";
 
 export interface NavItem {
@@ -12,6 +12,7 @@ export const DESKTOP_NAV: NavItem[] = [
   { href: "/today", label: "today", Icon: CalendarCheck2 },
   { href: "/dashboard", label: "dashboard", Icon: LayoutDashboard },
   { href: "/habits", label: "habits", Icon: ListChecks },
+  { href: "/goals", label: "goals", Icon: Goal },
   { href: "/analytics", label: "analytics", Icon: ChartLine },
   { href: "/summary", label: "summary", Icon: CalendarRange },
   { href: "/library", label: "myLibrary", Icon: LibraryBig },

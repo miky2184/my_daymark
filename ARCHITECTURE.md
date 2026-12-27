@@ -300,12 +300,22 @@ Implementato in Fase 4 senza dipendenze aggiuntive.
 | Habits | elenco per categoria, filtri stato | elenco con azioni swipe | `HabitRow`, `HabitEditor` (wizard per tipo), `TemplatePicker` |
 | Habit Detail | trend, calendario, storico versioni | idem impilato | `HabitTrend`, `HabitCalendar`, `VersionTimeline` |
 | Analytics | selettore periodo + 8 grafici | grafici a scorrimento | `PeriodPicker`, chart Recharts |
+| Goals | obiettivi attivi/archiviati in card con stato e avanzamento; dettaglio con grafico, rilevazioni, abitudini collegate | pillole Abitudini/Obiettivi in alto (la tab Habits copre entrambe) | `GoalsView`, `GoalForm`, `GoalDetail` |
 | My Library | libro in lettura, scaffale completati, wishlist | tab | `BookCover`, `ReadingProgress`, `BookSearch` |
 | Settings | profilo, tema, categorie, sessioni, export | idem | |
 
 Navigazione: sidebar su desktop (≥ 1024 px), **bottom navigation** su mobile (Today · Dashboard · Habits · Library · Profile), con il pulsante principale sempre raggiungibile col pollice.
 
 ---
+
+### 7.1 Obiettivi
+
+Gli obiettivi (`goals`, `goal_entries`) sono risultati misurati ogni tanto, non ogni giorno; le abitudini sono il modo per arrivarci e possono essere collegate (se ne mostra la costanza su 4 settimane).
+
+- **Raggiungere un valore** (es. peso): valore di partenza, valore da raggiungere, ritmo a settimana facoltativo. Si confronta la **media dei 7 giorni** (un valore per giorno) con la retta del piano; "in linea" entro un quarto del ritmo settimanale. Il ritmo reale è una regressione sulle ultime 4 settimane. Le pesate possono arrivare dalla bilancia Garmin (una al giorno, `source = garmin`, upsert per giorno).
+- **Accumulare ogni periodo** (es. risparmio): una cifra per settimana o mese, inserita a mano; si mostrano il periodo corrente, lo storico (12 periodi) e i periodi raggiunti di fila.
+
+La logica è pura in `src/lib/domain/goals.ts` (testata in `tests/goals.test.ts`). Nessun collegamento a servizi finanziari.
 
 ## 8. Criticità e punti aperti
 

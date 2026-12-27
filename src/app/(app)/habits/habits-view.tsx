@@ -3,6 +3,7 @@
 import { Archive, ChevronRight, Flame, Pause, Plus } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { HabitsGoalsTabs } from "@/components/goals/goal-ui";
 import { HabitIcon } from "@/components/habits/icon";
 import { Segmented } from "@/components/ui/segmented";
 import { useAppStore } from "@/lib/client/store";
@@ -29,6 +30,7 @@ export function HabitsView() {
 
   return (
     <div className="space-y-6">
+      <HabitsGoalsTabs current="habits" />
       <header className="flex flex-wrap items-end justify-between gap-4 px-1">
         <div>
           <h1 className="font-display text-[28px] font-semibold tracking-tight sm:text-4xl">{t.habits.title}</h1>

@@ -6,6 +6,7 @@
  *  - daily_progress is a rebuildable aggregate carrying the day's snapshot.
  */
 import { sql } from "drizzle-orm";
+import type { GoalKind, GoalPeriod, GoalSource, GoalStatus } from "../domain/goals";
 import type { HabitReminder } from "../domain/reminders";
 import {
   boolean,
@@ -146,6 +147,8 @@ export const habits = pgTable(
     templateKey: text("template_key"),
     /** Push reminders (fixed times or every N hours), sent only while the habit is behind; null = none. */
     reminder: jsonb("reminder").$type<HabitReminder>(),
+    /** Ticked automatically when Garmin records an activity of this group that day (e.g. "swimming"). */
+    wearableActivity: text("wearable_activity"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
@@ -343,4 +346,54 @@ export const apiTokens = pgTable(
     lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
   },
   (t) => [uniqueIndex("api_tokens_token_hash_uq").on(t.tokenHash), index("api_tokens_user_idx").on(t.userId)],
+);
+
+/* ------------------------------------------------------------------ goals */
+
+/** Outcomes the habits lead to (see domain/goals.ts): reach a value, or put an amount together each period. */
+export const goals = pgTable(
+  "goals",
+  {
+    id: uuid("id").primaryKey(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    kind: text("kind").$type<GoalKind>().notNull(),
+    unit: text("unit").notNull().default(""),
+    color: text("color").notNull(),
+    source: text("source").$type<GoalSource>().notNull().default("manual"),
+    startValue: num("start_value"),
+    targetValue: num("target_value").notNull(),
+    rate: num("rate"),
+    period: text("period").$type<GoalPeriod>(),
+    startDate: date("start_date").notNull(),
+    habitIds: jsonb("habit_ids").$type<string[]>().notNull().default([]),
+    status: text("status").$type<GoalStatus>().notNull().default("active"),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("goals_user_idx").on(t.userId, t.status),
+    check("goals_kind_ck", sql`${t.kind} in ('target', 'accumulate')`),
+    check("goals_source_ck", sql`${t.source} in ('manual', 'garmin_weight')`),
+    check("goals_shape_ck", sql`(${t.kind} = 'target' and ${t.startValue} is not null) or (${t.kind} = 'accumulate' and ${t.period} in ('week', 'month'))`),
+  ],
+);
+
+/** Readings (target goals) or amounts (accumulate goals). Garmin weigh-ins: one per day, updated in place. */
+export const goalEntries = pgTable(
+  "goal_entries",
+  {
+    id: uuid("id").primaryKey(),
+    goalId: uuid("goal_id").notNull().references(() => goals.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    localDate: date("local_date").notNull(),
+    value: num("value").notNull(),
+    source: text("source").$type<"manual" | "garmin">().notNull().default("manual"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("goal_entries_goal_date_idx").on(t.goalId, t.localDate),
+    uniqueIndex("goal_entries_garmin_day_uq").on(t.goalId, t.localDate).where(sql`${t.source} = 'garmin'`),
+  ],
 );

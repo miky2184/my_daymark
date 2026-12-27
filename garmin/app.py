@@ -7,9 +7,14 @@ unofficial `garminconnect` library and returns them as JSON; it stores nothing b
 Garmin session tokens (in GARMINTOKENS, a private volume).
 
   GET /health              -> {"ok": true, "loggedIn": bool}
-  GET /daily?date=YYYY-MM-DD  (Authorization: Bearer $GARMIN_SYNC_TOKEN)
+  GET /daily?date=YYYY-MM-DD  (Authorization: Bearer $GARMIN_SYNC_TOKEN, as below)
                            -> {"date", "steps": int|null, "sleepSeconds": int|null,
                                "lastSync": ISO UTC of the watch's last upload | null}
+  GET /weight?from=YYYY-MM-DD&to=YYYY-MM-DD
+                           -> {"weights": [{"date", "kg"}]}  (the day's last weigh-in, e.g. Index scale)
+  GET /activities?from=YYYY-MM-DD&to=YYYY-MM-DD
+                           -> {"activities": [{"date", "type", "group", "durationSeconds"}]}
+                              group: swimming | running | cycling | walking | hiking | strength | other
 
 One-off interactive login (asks for the MFA code, if the account has one):
   docker compose run --rm garmin python app.py login
@@ -45,6 +50,8 @@ DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 # Past days are cached briefly (several syncs in a row ask for them again); today never is:
 # the watch may upload a second after a sync, and the next tap must see it.
 PAST_CACHE_SECONDS = 600
+# Weigh-ins and activities over a range: a short cache, so a new upload shows up soon.
+RANGE_CACHE_SECONDS = 120
 
 _lock = threading.Lock()
 _client: Garmin | None = None
@@ -99,6 +106,76 @@ def _daily(date: str) -> dict:
     return data
 
 
+def _with_client(fetch):
+    """Run a Garmin call, logging in again once if the session expired."""
+    global _client
+    for attempt in (1, 2):
+        client = _get_client()
+        try:
+            return fetch(client)
+        except GarminConnectAuthenticationError:
+            _client = None
+            if attempt == 2:
+                raise
+
+
+def _weights(start: str, end: str) -> dict:
+    key = f"weight:{start}:{end}"
+    hit = _cache.get(key)
+    if hit and time.monotonic() - hit[0] < RANGE_CACHE_SECONDS:
+        return hit[1]
+    raw = _with_client(lambda c: c.get_weigh_ins(start, end)) or {}
+    out = []
+    for day in raw.get("dailyWeightSummaries") or []:
+        latest = day.get("latestWeight") or {}
+        grams = latest.get("weight")
+        date = latest.get("calendarDate") or day.get("summaryDate")
+        if isinstance(grams, (int, float)) and grams > 0 and isinstance(date, str):
+            out.append({"date": date[:10], "kg": round(grams / 1000, 2)})
+    data = {"weights": sorted(out, key=lambda w: w["date"])}
+    _cache[key] = (time.monotonic(), data)
+    return data
+
+
+def _group(type_key: str) -> str:
+    k = type_key.lower()
+    for group, words in (
+        ("swimming", ("swim",)),
+        ("running", ("run",)),
+        ("cycling", ("cycl", "bik", "ride")),
+        ("hiking", ("hik",)),
+        ("walking", ("walk",)),
+        ("strength", ("strength", "fitness_equipment", "indoor_cardio", "hiit")),
+    ):
+        if any(w in k for w in words):
+            return group
+    return "other"
+
+
+def _activities(start: str, end: str) -> dict:
+    key = f"activities:{start}:{end}"
+    hit = _cache.get(key)
+    if hit and time.monotonic() - hit[0] < RANGE_CACHE_SECONDS:
+        return hit[1]
+    raw = _with_client(lambda c: c.get_activities_by_date(start, end)) or []
+    out = []
+    for a in raw:
+        type_key = (a.get("activityType") or {}).get("typeKey") or ""
+        local = a.get("startTimeLocal") or ""
+        if len(local) < 10:
+            continue
+        duration = a.get("duration")
+        out.append({
+            "date": local[:10],
+            "type": type_key,
+            "group": _group(type_key),
+            "durationSeconds": int(duration) if isinstance(duration, (int, float)) else None,
+        })
+    data = {"activities": out}
+    _cache[key] = (time.monotonic(), data)
+    return data
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "daymark-garmin"
     sys_version = ""
@@ -118,19 +195,27 @@ class Handler(BaseHTTPRequestHandler):
         url = urlparse(self.path)
         if url.path == "/health":
             return self._send(200, {"ok": True, "loggedIn": _client is not None})
-        if url.path != "/daily":
+        if url.path not in ("/daily", "/weight", "/activities"):
             return self._send(404, {"error": "not_found"})
 
         auth = self.headers.get("authorization", "")
         if not SYNC_TOKEN or not hmac.compare_digest(auth.encode(), f"Bearer {SYNC_TOKEN}".encode()):
             return self._send(401, {"error": "unauthorized"})
-        date = (parse_qs(url.query).get("date") or [""])[0]
-        if not DATE_RE.match(date):
-            return self._send(400, {"error": "invalid_date"})
+        query = parse_qs(url.query)
+        if url.path == "/daily":
+            date = (query.get("date") or [""])[0]
+            if not DATE_RE.match(date):
+                return self._send(400, {"error": "invalid_date"})
+            fetch = lambda: _daily(date)  # noqa: E731
+        else:
+            start, end = (query.get("from") or [""])[0], (query.get("to") or [""])[0]
+            if not DATE_RE.match(start) or not DATE_RE.match(end) or start > end:
+                return self._send(400, {"error": "invalid_range"})
+            fetch = (lambda: _weights(start, end)) if url.path == "/weight" else (lambda: _activities(start, end))
 
         try:
             with _lock:
-                return self._send(200, _daily(date))
+                return self._send(200, fetch())
         except GarminConnectTooManyRequestsError:
             return self._send(429, {"error": "rate_limited"})
         except GarminConnectAuthenticationError as e:
